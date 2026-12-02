@@ -9,19 +9,31 @@ from aidp_pipe.config import env_config, render_template
 HERE = pathlib.Path(__file__).resolve().parent
 
 
-def _ingest_crm_from_postgres(env: str) -> int:
-    """Federate CRM customers from PostgreSQL into raw, masking PII in masked environments (QA)."""
+INJECTED_ID_START = 900000
+
+
+def _ingest_crm_from_postgres(env: str, clear_injected: bool = False) -> int:
+    """Federate CRM customers from PostgreSQL into raw, masking PII in masked environments (QA).
+
+    Preserves synthetic injected test rows (customer_id >= INJECTED_ID_START) during `run()`
+    so `seed --inject-bad` rows reach the customer_master filter; `seed()` clears them first.
+    """
     e = env_config(env)
     cur = trino_cursor(user="admin")
     crm_raw = f"{env}_customer_raw.crm_snapshot"
-    trino_query(cur, f"DELETE FROM {crm_raw}")
+    if clear_injected:
+        trino_query(cur, f"DELETE FROM {crm_raw}")
+    else:
+        trino_query(cur, f"DELETE FROM {crm_raw} WHERE customer_id < {INJECTED_ID_START}")
 
     if e["source_mode"] == "masked":
         select_sql = (
             "SELECT CAST(customer_id AS BIGINT), "
             "concat('Masked-', CAST(customer_id AS VARCHAR)), "
             "region, segment, "
-            "concat('masked-', substr(to_hex(sha256(to_utf8(lower(trim(email))))), 1, 12), '@example.invalid'), "
+            "CASE WHEN email IS NOT NULL AND email LIKE '%@%' "
+            "THEN concat('masked-', substr(to_hex(sha256(to_utf8(lower(trim(email))))), 1, 12), '@example.invalid') "
+            "ELSE 'invalid-email' END, "
             "current_timestamp "
             "FROM postgresql.crm.customers"
         )
@@ -40,13 +52,13 @@ def seed(env: str, inject_bad: int = 0) -> None:
     crm_raw = f"{env}_customer_raw.crm_snapshot"
     cases_raw = f"{env}_customer_raw.service_cases_raw"
 
-    crm_cnt = _ingest_crm_from_postgres(env)
+    crm_cnt = _ingest_crm_from_postgres(env, clear_injected=True)
 
     if inject_bad > 0:
         trino_query(
             cur,
             f"INSERT INTO {crm_raw} "
-            f"SELECT 900000 + i, 'Bad User', NULL, 'SMB', 'not-an-email', current_timestamp "
+            f"SELECT {INJECTED_ID_START} + i, 'Bad User', NULL, 'SMB', 'not-an-email', current_timestamp "
             f"FROM UNNEST(sequence(1, {inject_bad})) AS t(i)",
         )
 
