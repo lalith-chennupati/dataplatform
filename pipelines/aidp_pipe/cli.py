@@ -110,7 +110,12 @@ def run_single(
     e = env_config(env)
     cfg = pipeline_config(name)
     sha = current_sha(allow_dirty=bool(e.get("allow_dirty")))
-    if not skip_promotion_gate:
+    if skip_promotion_gate:
+        if e.get("requires_approval"):
+            raise SystemExit(
+                f"REFUSED: --skip-promotion-gate is not permitted for {env} (approval-gated environment)."
+            )
+    else:
         _check_promotion_gates(name, env, sha, approved_by)
 
     ensure_buckets()
