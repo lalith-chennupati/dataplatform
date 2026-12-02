@@ -40,7 +40,16 @@ def main() -> None:
         spark.readStream.schema(schema)
         .option("maxFilesPerTrigger", 50)
         .json(landing_dir)
-        .withWatermark("event_time", "2 hours")
+        # Clamp watermark column to current_timestamp() so future-dated events cannot advance the watermark
+        # past now and cause subsequent micro-batches to drop valid events; original event_time is preserved
+        # for quarantine detection inside process_batch.
+        .withColumn(
+            "watermark_time",
+            F.when(F.col("event_time") > F.current_timestamp(), F.current_timestamp()).otherwise(
+                F.col("event_time")
+            ),
+        )
+        .withWatermark("watermark_time", "2 hours")
         .dropDuplicates(["event_id"])
     )
 
