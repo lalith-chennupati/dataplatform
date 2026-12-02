@@ -1,6 +1,7 @@
-"""Unstructured RAG document ingestion: S3 -> chunk -> Ollama embeddings -> Elasticsearch hybrid index + ACLs."""
+"""Unstructured RAG document ingestion: S3 -> chunk -> Ollama embeddings -> Elasticsearch blue/green alias index + ACLs."""
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import math
@@ -19,6 +20,7 @@ FALLBACK_DIMS = 128
 
 
 def index_name(env: str) -> str:
+    """Stable live alias name queried by consumers."""
     return f"{env}-service-knowledge-index"
 
 
@@ -70,10 +72,13 @@ def upload_sample_docs(env: str, docs_json: pathlib.Path) -> int:
 
 
 def sync_index(env: str) -> dict[str, Any]:
+    """Build a new staging physical index; do NOT touch the live alias until DQ passes."""
     bucket = env_config(env)["bucket"]
     c = s3_client()
     es = Elasticsearch(ES_URL)
-    idx = index_name(env)
+    alias = index_name(env)
+    ts = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d%H%M%S%f")
+    staging_idx = f"{alias}-{ts}"
 
     active_chunks: list[tuple[str, dict[str, Any]]] = []
     deleted_ids: list[str] = []
@@ -111,10 +116,8 @@ def sync_index(env: str) -> dict[str, Any]:
         raise RuntimeError(f"No active documents found in s3://{bucket}/{docs_prefix()}")
 
     dims = len(active_chunks[0][1]["vector"])
-    if es.indices.exists(index=idx):
-        es.indices.delete(index=idx)
     es.indices.create(
-        index=idx,
+        index=staging_idx,
         mappings={
             "properties": {
                 "doc_id": {"type": "keyword"},
@@ -136,17 +139,18 @@ def sync_index(env: str) -> dict[str, Any]:
     )
 
     for cid, body in active_chunks:
-        es.index(index=idx, id=cid, document=body)
-    es.indices.refresh(index=idx)
+        es.index(index=staging_idx, id=cid, document=body)
+    es.indices.refresh(index=staging_idx)
 
     # Propagate tombstones via delete_by_query (RAG-07)
     purged = 0
     for did in deleted_ids:
-        res = es.delete_by_query(index=idx, query={"term": {"doc_id": did}}, refresh=True)
+        res = es.delete_by_query(index=staging_idx, query={"term": {"doc_id": did}}, refresh=True)
         purged += int(res.get("deleted", 0))
 
     return {
-        "index": idx,
+        "index": alias,
+        "staging_index": staging_idx,
         "chunks_indexed": len(active_chunks),
         "embedding_model": model_used,
         "vector_dims": dims,
@@ -155,9 +159,47 @@ def sync_index(env: str) -> dict[str, Any]:
     }
 
 
-def hybrid_search(env: str, query: str, groups: list[str], k: int = 3) -> list[dict[str, Any]]:
+def promote_staging_index(env: str, staging_idx: str) -> None:
+    """Atomically swap the live alias to `staging_idx` and delete previous backing indices."""
     es = Elasticsearch(ES_URL)
-    idx = index_name(env)
+    alias = index_name(env)
+    old_indices: list[str] = []
+
+    if es.indices.exists_alias(name=alias):
+        old_indices = list(es.indices.get_alias(name=alias).keys())
+    elif es.indices.exists(index=alias):
+        # Legacy physical index with the alias's name: remove it so the alias can be created
+        es.indices.delete(index=alias)
+
+    actions: list[dict[str, Any]] = [
+        {"remove": {"index": old, "alias": alias}} for old in old_indices if old != staging_idx
+    ]
+    actions.append({"add": {"index": staging_idx, "alias": alias}})
+    es.indices.update_aliases(actions=actions)
+
+    for old in old_indices:
+        if old != staging_idx and es.indices.exists(index=old):
+            es.indices.delete(index=old)
+
+
+def discard_staging_index(staging_idx: str | None) -> None:
+    """Delete a rejected staging index without disturbing the live alias."""
+    if not staging_idx:
+        return
+    es = Elasticsearch(ES_URL)
+    if es.indices.exists(index=staging_idx):
+        es.indices.delete(index=staging_idx)
+
+
+def hybrid_search(
+    env: str,
+    query: str,
+    groups: list[str],
+    k: int = 3,
+    index_override: str | None = None,
+) -> list[dict[str, Any]]:
+    es = Elasticsearch(ES_URL)
+    idx = index_override or index_name(env)
     qvec, _ = embed_text(query)
     acl_filter = {"terms": {"acl": groups}}
     resp = es.search(
@@ -188,9 +230,13 @@ def hybrid_search(env: str, query: str, groups: list[str], k: int = 3) -> list[d
     return hits[:k]
 
 
-def evaluate_dq(env: str, docs_json: pathlib.Path) -> dict[str, bool]:
+def evaluate_dq(
+    env: str,
+    docs_json: pathlib.Path,
+    index_override: str | None = None,
+) -> dict[str, bool]:
     es = Elasticsearch(ES_URL)
-    idx = index_name(env)
+    idx = index_override or index_name(env)
     dq_cfg = env_config(env)["dq"]
     payload = json.loads(docs_json.read_text())
 
@@ -217,18 +263,22 @@ def evaluate_dq(env: str, docs_json: pathlib.Path) -> dict[str, bool]:
     ) if deleted_ids else 0
 
     # ACL leak check: support group must NEVER see finance-treasury documents
-    unauth_hits = hybrid_search(env, "treasury liquidity reserve wire approval", ["support"], k=5)
+    unauth_hits = hybrid_search(
+        env, "treasury liquidity reserve wire approval", ["support"], k=5, index_override=idx
+    )
     no_leak = all("finance-treasury" not in h["acl"] for h in unauth_hits)
 
     # Authorized treasury check: finance-treasury group MUST see FIN-001
-    auth_hits = hybrid_search(env, "treasury liquidity reserve wire approval", ["finance-treasury"], k=3)
+    auth_hits = hybrid_search(
+        env, "treasury liquidity reserve wire approval", ["finance-treasury"], k=3, index_override=idx
+    )
     auth_ok = any(h["doc_id"] == "FIN-001" for h in auth_hits)
 
     # Hybrid retrieval recall@3 on qrels
     qrels = payload["qrels"]
     recalled = 0
     for q in qrels:
-        got = [h["doc_id"] for h in hybrid_search(env, q["query"], q["groups"], k=3)]
+        got = [h["doc_id"] for h in hybrid_search(env, q["query"], q["groups"], k=3, index_override=idx)]
         if q["relevant_doc_id"] in got:
             recalled += 1
     recall = recalled / len(qrels) if qrels else 0.0
@@ -245,6 +295,9 @@ def evaluate_dq(env: str, docs_json: pathlib.Path) -> dict[str, bool]:
 
 def delete_index(env: str) -> None:
     es = Elasticsearch(ES_URL)
-    idx = index_name(env)
-    if es.indices.exists(index=idx):
-        es.indices.delete(index=idx)
+    alias = index_name(env)
+    if es.indices.exists_alias(name=alias):
+        for backing in list(es.indices.get_alias(name=alias).keys()):
+            es.indices.delete(index=backing)
+    elif es.indices.exists(index=alias):
+        es.indices.delete(index=alias)
