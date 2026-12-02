@@ -81,7 +81,7 @@ def _load_model_json_from_s3(artifact_uri: str) -> dict[str, Any]:
     raw = s3_client().get_object(Bucket=MODEL_BUCKET, Key=key)["Body"].read()
     payload = json.loads(raw.decode("utf-8"))
     if not isinstance(payload, dict) or payload.get("schema") != MODEL_SCHEMA:
-        raise RuntimeError(f"Invalid model artifact at s3://{MODEL_BUCKET}/{key}")
+        raise ValueError(f"Invalid model artifact at s3://{MODEL_BUCKET}/{key}")
     return payload
 
 
