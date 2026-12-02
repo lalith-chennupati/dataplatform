@@ -183,8 +183,6 @@ def run_single(
         write_release(rel)
         raise SystemExit(1)
 
-    if hasattr(mod, "on_success"):
-        mod.on_success(env, rel["metrics"])
     rel["snapshots_after"] = capture_snapshots(cur, out_tables) if cur and out_tables else {}
     rel["rows"] = row_counts(cur, out_tables) if cur and out_tables else {}
     rel["status"] = "passed"
@@ -192,12 +190,15 @@ def run_single(
     try:
         write_release(rel)
     except Exception as exc:
-        print(f"failed to write release record ({exc}); restoring snapshots", file=sys.stderr)
+        print(f"failed to write release record ({exc}); restoring pre-run state", file=sys.stderr)
         if cur and rel["snapshots_before"]:
             restore_snapshots(cur, rel["snapshots_before"])
         if hasattr(mod, "on_failure"):
             mod.on_failure(env, rel["metrics"])
         raise SystemExit(1)
+
+    if hasattr(mod, "on_success"):
+        mod.on_success(env, rel["metrics"])
     return rel
 
 
