@@ -87,6 +87,9 @@ jobs:
       AIDP_S3_ACCESS_KEY: ${{ secrets.AIDP_S3_ACCESS_KEY }}
       AIDP_S3_SECRET_KEY: ${{ secrets.AIDP_S3_SECRET_KEY }}
       AIDP_SVC_PROD_SECRET: ${{ secrets.AIDP_SVC_PROD_SECRET }}
+      ES_API_KEY: ${{ secrets.ES_API_KEY }}
+      ES_USER: ${{ secrets.ES_USER }}
+      ES_PASSWORD: ${{ secrets.ES_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - run: |
