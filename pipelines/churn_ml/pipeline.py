@@ -43,8 +43,9 @@ def dq(env: str, run_meta: dict[str, Any]) -> dict[str, bool]:
 def on_success(env: str, run_meta: dict[str, Any]) -> None:
     """Promote the validated candidate to MLflow `champion` only after all DQ gates pass."""
     if run_meta.get("promoted") and run_meta.get("model_name") and run_meta.get("candidate_version_num"):
-        set_champion_alias(run_meta["model_name"], run_meta["candidate_version_num"])
+        # Mark before the remote call so a timeout after remote promotion still triggers alias rollback in on_failure
         run_meta["champion_promoted"] = True
+        set_champion_alias(run_meta["model_name"], run_meta["candidate_version_num"])
 
 
 def on_failure(env: str, run_meta: dict[str, Any]) -> None:

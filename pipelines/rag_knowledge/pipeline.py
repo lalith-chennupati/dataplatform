@@ -6,6 +6,7 @@ from typing import Any
 
 from rag_knowledge.indexer import (
     cleanup_previous_indices,
+    current_alias_indices,
     delete_index,
     evaluate_dq,
     promote_staging_index,
@@ -35,8 +36,10 @@ def dq(env: str, run_meta: dict[str, Any]) -> dict[str, bool]:
 def on_success(env: str, run_meta: dict[str, Any]) -> None:
     staging = (run_meta or {}).get("staging_index")
     if staging:
-        # Keep previous backing indices until on_finalize so a release-write failure can revert cleanly
-        run_meta["previous_indices"] = promote_staging_index(env, staging)
+        # Record previous backing indices BEFORE update_aliases so a timeout after remote swap can still restore them
+        prev = [idx for idx in current_alias_indices(env) if idx != staging]
+        run_meta["previous_indices"] = prev
+        promote_staging_index(env, staging, old_indices=prev)
 
 
 def on_finalize(env: str, run_meta: dict[str, Any]) -> None:

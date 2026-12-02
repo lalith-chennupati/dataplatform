@@ -158,15 +158,22 @@ def sync_index(env: str) -> dict[str, Any]:
     }
 
 
-def promote_staging_index(env: str, staging_idx: str) -> list[str]:
+def current_alias_indices(env: str) -> list[str]:
+    """Return physical backing indices currently pointed to by the live alias."""
+    es = es_client(env)
+    alias = index_name(env)
+    if es.indices.exists_alias(name=alias):
+        return list(es.indices.get_alias(name=alias).keys())
+    return []
+
+
+def promote_staging_index(env: str, staging_idx: str, old_indices: list[str] | None = None) -> list[str]:
     """Atomically swap the live alias to `staging_idx`, returning previous backing indices for deferred cleanup."""
     es = es_client(env)
     alias = index_name(env)
-    old_indices: list[str] = []
-
-    if es.indices.exists_alias(name=alias):
-        old_indices = list(es.indices.get_alias(name=alias).keys())
-    elif es.indices.exists(index=alias):
+    if old_indices is None:
+        old_indices = current_alias_indices(env)
+    if not old_indices and es.indices.exists(index=alias) and not es.indices.exists_alias(name=alias):
         # Legacy physical index with the alias's name: remove it so the alias can be created
         es.indices.delete(index=alias)
 
