@@ -1,0 +1,127 @@
+# Declarative DAG of comprehensive AIDP data pipelines aligned to architecture/data-products.yaml.
+# Topological execution order is derived from `depends_on`.
+version: 1
+
+pipelines:
+  sales_medallion:
+    name: Sales Batch/CDC Medallion & Quarantine
+    domain: sales
+    pattern: batch-cdc-medallion
+    engines: [spark, iceberg, trino]
+    depends_on: []
+    products:
+      - sales.orders
+      - sales.daily_revenue
+      - sales.customer_ltv
+    schemas:
+      raw: "{env}_sales_raw"
+      curated: "{env}_sales_curated"
+      consumption: "{env}_sales_consumption"
+      meta: "{env}_sales_meta"
+    output_tables:
+      - "{env}_sales_curated.orders"
+      - "{env}_sales_curated.orders_quarantine"
+      - "{env}_sales_consumption.daily_revenue"
+      - "{env}_sales_consumption.customer_ltv"
+    freshness_sla: 30m
+    questions: [LAK-05, DAT-08, DAT-11, ING-07]
+
+  customer_360:
+    name: Customer Federated Ingest, SCD Type 2 & PII Governance
+    domain: customer
+    pattern: federated-scd2-pii
+    engines: [trino, spark, iceberg]
+    depends_on: [sales_medallion]
+    products:
+      - customer.customer_master
+      - customer.customer_360
+      - finance.revenue_by_region_month
+    schemas:
+      raw: "{env}_customer_raw"
+      curated: "{env}_customer_curated"
+      consumption: "{env}_customer_consumption"
+      meta: "{env}_customer_meta"
+    output_tables:
+      - "{env}_customer_curated.customer_master"
+      - "{env}_customer_curated.service_cases"
+      - "{env}_customer_consumption.customer_360"
+      - "{env}_customer_consumption.revenue_by_region_month"
+    freshness_sla: 1h
+    questions: [DAT-01, DAT-07, LAK-04, LAK-08, LAK-09, ING-08]
+
+  supply_streaming:
+    name: Supply Chain Near-Real-Time Event Streaming & Inventory
+    domain: supply
+    pattern: structured-streaming-watermark
+    engines: [spark-streaming, s3, iceberg, trino]
+    depends_on: []
+    products:
+      - supply.shipments
+      - supply.inventory
+    schemas:
+      raw: "{env}_supply_raw"
+      curated: "{env}_supply_curated"
+      consumption: "{env}_supply_consumption"
+      meta: "{env}_supply_meta"
+    output_tables:
+      - "{env}_supply_curated.shipments"
+      - "{env}_supply_curated.shipments_quarantine"
+      - "{env}_supply_curated.inventory"
+      - "{env}_supply_consumption.shipment_sla_metrics"
+    freshness_sla: 5m
+    questions: [ING-01, ING-04, DAT-08]
+
+  finance_ledger:
+    name: Finance Ledger Reconciliation & Closed-Period Immutability
+    domain: finance
+    pattern: ledger-reconciliation-immutability
+    engines: [spark, iceberg, trino]
+    depends_on: [supply_streaming]
+    products:
+      - finance.gl_journal
+      - finance.margin_by_product
+    schemas:
+      raw: "{env}_finance_raw"
+      curated: "{env}_finance_curated"
+      consumption: "{env}_finance_consumption"
+      meta: "{env}_finance_meta"
+    output_tables:
+      - "{env}_finance_curated.gl_journal"
+      - "{env}_finance_curated.gl_journal_quarantine"
+      - "{env}_finance_consumption.margin_by_product"
+    freshness_sla: 24h
+    questions: [STO-09, DAT-08, DAT-09, DAT-11]
+
+  churn_ml:
+    name: Customer Churn Feature Store, MLflow Training & Batch Scoring
+    domain: customer
+    pattern: ml-feature-store-batch-scoring
+    engines: [spark, iceberg, trino, mlflow]
+    depends_on: [sales_medallion, customer_360]
+    products:
+      - customer.churn_features
+      - customer.churn_model
+    schemas:
+      curated: "{env}_ml_curated"
+      consumption: "{env}_ml_consumption"
+      meta: "{env}_ml_meta"
+    output_tables:
+      - "{env}_ml_consumption.churn_features"
+      - "{env}_ml_consumption.churn_scores"
+    freshness_sla: 24h
+    questions: [LAK-10, DAT-07, MLO-03, MLO-04, MLO-07, GOV-09]
+
+  rag_knowledge:
+    name: Unstructured RAG Document Ingestion & Hybrid Vector Indexing
+    domain: service
+    pattern: rag-vector-acl-sync
+    engines: [s3, ollama, elasticsearch]
+    depends_on: []
+    products:
+      - service.knowledge_index
+      - finance.treasury_policy_assistant
+    schemas: {}
+    output_tables: []
+    search_index: "{env}-service-knowledge-index"
+    freshness_sla: 1h
+    questions: [ING-05, RAG-03, RAG-04, RAG-07, GOV-03]

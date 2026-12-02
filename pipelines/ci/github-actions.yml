@@ -1,0 +1,107 @@
+# Example GitHub Actions workflow for the Dell AIDP comprehensive data pipelines suite.
+# Copy to .github/workflows/aidp-pipelines.yml and configure environment secrets/runners.
+name: aidp-pipelines
+
+on:
+  push:
+    branches: [main]
+    paths: ["pipelines/**"]
+  pull_request:
+    paths: ["pipelines/**"]
+  schedule:
+    # Weekly Iceberg table maintenance (compaction + snapshot expiry + orphan cleanup)
+    - cron: "0 3 * * 0"
+  workflow_dispatch:
+    inputs:
+      env:
+        description: Target environment (dev, qa, prod)
+        required: true
+        default: dev
+      action:
+        description: Action (run-all, maintain, rollback)
+        required: true
+        default: run-all
+
+concurrency:
+  group: aidp-pipelines-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r pipelines/requirements.txt
+      - run: pytest pipelines/tests -v
+      - run: python3 pipelines/runner.py list
+
+  deploy-dev:
+    needs: validate
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.env == 'dev' && inputs.action == 'run-all')
+    runs-on: [self-hosted, aidp-dev]
+    environment: dev
+    env:
+      AIDP_TRINO_HOST: ${{ vars.DEV_TRINO_HOST }}
+      AIDP_S3_ENDPOINT: ${{ vars.DEV_S3_ENDPOINT }}
+      AIDP_ES_URL: ${{ vars.DEV_ES_URL }}
+      AIDP_MLFLOW_URL: ${{ vars.DEV_MLFLOW_URL }}
+      AIDP_OLLAMA_URL: ${{ vars.DEV_OLLAMA_URL }}
+      AIDP_S3_ACCESS_KEY: ${{ secrets.AIDP_S3_ACCESS_KEY }}
+      AIDP_S3_SECRET_KEY: ${{ secrets.AIDP_S3_SECRET_KEY }}
+      AIDP_SVC_DEV_SECRET: ${{ secrets.AIDP_SVC_DEV_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 pipelines/runner.py run-all --env dev --metrics-out /var/lib/node_exporter/aidp_pipelines_dev.prom
+
+  promote-qa:
+    needs: deploy-dev
+    if: github.event_name == 'push'
+    runs-on: [self-hosted, aidp-qa]
+    environment: qa
+    env:
+      AIDP_TRINO_HOST: ${{ vars.QA_TRINO_HOST }}
+      AIDP_S3_ENDPOINT: ${{ vars.QA_S3_ENDPOINT }}
+      AIDP_ES_URL: ${{ vars.QA_ES_URL }}
+      AIDP_MLFLOW_URL: ${{ vars.QA_MLFLOW_URL }}
+      AIDP_OLLAMA_URL: ${{ vars.QA_OLLAMA_URL }}
+      AIDP_S3_ACCESS_KEY: ${{ secrets.AIDP_S3_ACCESS_KEY }}
+      AIDP_S3_SECRET_KEY: ${{ secrets.AIDP_S3_SECRET_KEY }}
+      AIDP_SVC_QA_SECRET: ${{ secrets.AIDP_SVC_QA_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 pipelines/runner.py run-all --env qa --metrics-out /var/lib/node_exporter/aidp_pipelines_qa.prom
+
+  promote-prod:
+    needs: promote-qa
+    if: github.event_name == 'push'
+    runs-on: [self-hosted, aidp-prod]
+    environment: prod   # GitHub Environment enforces four-eyes reviewer approval
+    env:
+      AIDP_TRINO_HOST: ${{ vars.PROD_TRINO_HOST }}
+      AIDP_S3_ENDPOINT: ${{ vars.PROD_S3_ENDPOINT }}
+      AIDP_ES_URL: ${{ vars.PROD_ES_URL }}
+      AIDP_MLFLOW_URL: ${{ vars.PROD_MLFLOW_URL }}
+      AIDP_OLLAMA_URL: ${{ vars.PROD_OLLAMA_URL }}
+      AIDP_S3_ACCESS_KEY: ${{ secrets.AIDP_S3_ACCESS_KEY }}
+      AIDP_S3_SECRET_KEY: ${{ secrets.AIDP_S3_SECRET_KEY }}
+      AIDP_SVC_PROD_SECRET: ${{ secrets.AIDP_SVC_PROD_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 pipelines/runner.py run-all --env prod \
+            --approved-by "${{ github.triggering_actor }}" \
+            --metrics-out /var/lib/node_exporter/aidp_pipelines_prod.prom
+
+  iceberg-maintenance:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.action == 'maintain')
+    runs-on: [self-hosted, aidp-prod]
+    environment: prod
+    env:
+      AIDP_TRINO_HOST: ${{ vars.PROD_TRINO_HOST }}
+      AIDP_S3_ENDPOINT: ${{ vars.PROD_S3_ENDPOINT }}
+      AIDP_SVC_PROD_SECRET: ${{ secrets.AIDP_SVC_PROD_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 pipelines/runner.py maintain all --env prod --retention 7d

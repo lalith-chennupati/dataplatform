@@ -1,0 +1,50 @@
+# Promotion path and per-environment settings for the AIDP data pipelines suite.
+# SQL, PySpark, and Python code are identical across dev, qa, and prod; only these settings vary.
+order: [dev, qa, prod]
+
+environments:
+  dev:
+    bucket: aidp-dev
+    service_account: svc-dev
+    source_mode: sample
+    allow_dirty: true
+    dq:
+      max_quarantine_pct: 5.0
+      min_orders: 100
+      max_late_event_pct: 15.0
+      min_customers: 50
+      max_feature_null_pct: 2.0
+      min_auc: 0.65
+      max_fairness_gap: 0.15
+      min_rag_recall: 0.75
+  qa:
+    bucket: aidp-qa
+    service_account: svc-qa
+    source_mode: masked
+    requires_passed_in: dev
+    dq:
+      max_quarantine_pct: 2.0
+      min_orders: 500
+      max_late_event_pct: 10.0
+      min_customers: 200
+      max_feature_null_pct: 2.0
+      min_auc: 0.70
+      max_fairness_gap: 0.10
+      min_rag_recall: 0.80
+  prod:
+    bucket: aidp-prod
+    service_account: svc-prod
+    source_mode: full
+    requires_passed_in: qa
+    requires_approval: true
+    dq:
+      max_quarantine_pct: 1.0
+      min_orders: 500
+      max_late_event_pct: 10.0
+      min_customers: 200
+      max_feature_null_pct: 2.0
+      min_auc: 0.70
+      max_fairness_gap: 0.10
+      min_rag_recall: 0.80
+
+releases_bucket: aidp-releases

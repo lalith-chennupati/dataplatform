@@ -1,0 +1,83 @@
+{
+  "documents": [
+    {
+      "doc_id": "KB-001",
+      "title": "Order Cancellation and Refund SLA",
+      "domain": "service",
+      "acl": ["all-staff", "support"],
+      "text": "Customers may cancel an unshipped order within 24 hours of placement for a full refund. Once a shipment reaches IN_TRANSIT status, support agents must issue a return merchandise authorization (RMA) and credit the customer within 5 business days of warehouse receipt."
+    },
+    {
+      "doc_id": "KB-002",
+      "title": "PowerScale and ObjectScale Storage Tiering Guide",
+      "domain": "service",
+      "acl": ["all-staff", "support", "platform-eng"],
+      "text": "Active Iceberg warehouse tables reside on flash-tier ObjectScale buckets for low-latency Trino analytics. Cold snapshots older than 90 days are transitioned to archive storage after Iceberg snapshot expiration completes."
+    },
+    {
+      "doc_id": "KB-003",
+      "title": "Troubleshooting Delayed Telematics Shipments",
+      "domain": "service",
+      "acl": ["support", "supply-ops"],
+      "text": "When a shipment event arrives more than 2 hours after event_time, the streaming pipeline flags is_late as true. Future-dated telematics timestamps are routed to shipments_quarantine and trigger a carrier clock-skew alert."
+    },
+    {
+      "doc_id": "KB-004",
+      "title": "Enterprise Support Escalation Matrix",
+      "domain": "service",
+      "acl": ["all-staff", "support"],
+      "text": "Priority P1 support cases require initial acknowledgement within 15 minutes and engineering escalation within 1 hour. Closed cases must record resolution_hours before the ticket can be archived."
+    },
+    {
+      "doc_id": "FIN-001",
+      "title": "Treasury Liquidity Reserve and Wire Approval Policy",
+      "domain": "finance",
+      "acl": ["finance-treasury"],
+      "text": "Treasury maintains a minimum liquidity reserve of 120 million USD in short-term T-bills. Outbound wire transfers exceeding 500,000 USD require four-eyes dual approval from the Financial Controller and the VP of Treasury."
+    },
+    {
+      "doc_id": "FIN-002",
+      "title": "Accounting Period Close and Ledger Immutability Standard",
+      "domain": "finance",
+      "acl": ["finance-treasury", "finance-audit"],
+      "text": "General ledger periods are locked on business day 3 of the following month. Once marked CLOSED, no direct modifications are permitted to gl_journal; adjustments must be posted as reversing entries in the current OPEN period."
+    },
+    {
+      "doc_id": "SEC-001",
+      "title": "Zero-Trust PII Masking and Token Exchange Policy",
+      "domain": "security",
+      "acl": ["security-admin", "platform-eng"],
+      "text": "Restricted customer PII such as email addresses and full names must be hashed or masked before reaching consumption layers. AI agents calling Trino or Elasticsearch must use RFC 8693 token exchange with caller-scoped ACL groups."
+    },
+    {
+      "doc_id": "KB-DEPRECATED-999",
+      "title": "Legacy FTP Data Drop Instructions (Retired)",
+      "domain": "service",
+      "acl": ["all-staff"],
+      "deleted": true,
+      "text": "Retired procedure for legacy FTP uploads. This document has been superseded by S3 ObjectScale ingestion and must be purged from the search index."
+    }
+  ],
+  "qrels": [
+    {
+      "query": "How long do customers have to cancel an unshipped order and get a refund?",
+      "groups": ["support"],
+      "relevant_doc_id": "KB-001"
+    },
+    {
+      "query": "What happens to future-dated telematics shipment events?",
+      "groups": ["support"],
+      "relevant_doc_id": "KB-003"
+    },
+    {
+      "query": "What is the minimum treasury liquidity reserve and wire approval limit?",
+      "groups": ["finance-treasury"],
+      "relevant_doc_id": "FIN-001"
+    },
+    {
+      "query": "How are adjustments handled after an accounting period is closed?",
+      "groups": ["finance-audit"],
+      "relevant_doc_id": "FIN-002"
+    }
+  ]
+}
