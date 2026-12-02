@@ -158,8 +158,8 @@ def sync_index(env: str) -> dict[str, Any]:
     }
 
 
-def promote_staging_index(env: str, staging_idx: str) -> None:
-    """Atomically swap the live alias to `staging_idx` and delete previous backing indices."""
+def promote_staging_index(env: str, staging_idx: str) -> list[str]:
+    """Atomically swap the live alias to `staging_idx`, returning previous backing indices for deferred cleanup."""
     es = es_client(env)
     alias = index_name(env)
     old_indices: list[str] = []
@@ -175,19 +175,41 @@ def promote_staging_index(env: str, staging_idx: str) -> None:
     ]
     actions.append({"add": {"index": staging_idx, "alias": alias}})
     es.indices.update_aliases(actions=actions)
+    return [old for old in old_indices if old != staging_idx]
 
+
+def cleanup_previous_indices(old_indices: list[str], env: str = "dev") -> None:
+    """Delete superseded backing indices after the release record is durably written."""
+    es = es_client(env)
     for old in old_indices:
-        if old != staging_idx and es.indices.exists(index=old):
+        if es.indices.exists(index=old):
             es.indices.delete(index=old)
+
+
+def rollback_staging_index(
+    env: str,
+    staging_idx: str | None,
+    previous_indices: list[str] | None = None,
+) -> None:
+    """Restore previous backing indices on the live alias (if swapped) and discard `staging_idx`."""
+    es = es_client(env)
+    alias = index_name(env)
+    if previous_indices:
+        actions: list[dict[str, Any]] = []
+        if staging_idx and es.indices.exists_alias(index=staging_idx, name=alias):
+            actions.append({"remove": {"index": staging_idx, "alias": alias}})
+        for old in previous_indices:
+            if es.indices.exists(index=old):
+                actions.append({"add": {"index": old, "alias": alias}})
+        if actions:
+            es.indices.update_aliases(actions=actions)
+    if staging_idx and es.indices.exists(index=staging_idx):
+        es.indices.delete(index=staging_idx)
 
 
 def discard_staging_index(staging_idx: str | None, env: str = "dev") -> None:
     """Delete a rejected staging index without disturbing the live alias."""
-    if not staging_idx:
-        return
-    es = es_client(env)
-    if es.indices.exists(index=staging_idx):
-        es.indices.delete(index=staging_idx)
+    rollback_staging_index(env, staging_idx, previous_indices=None)
 
 
 def hybrid_search(

@@ -169,7 +169,8 @@ def on_failure(env: str, _meta: dict) -> None:
         print(f"  restored Spark streaming checkpoint for supply_streaming ({env})")
 
 
-def on_success(env: str, _meta: dict) -> None:
+def on_finalize(env: str, _meta: dict) -> None:
+    """Remove checkpoint backup only after the release record is durably written."""
     cid = subprocess.run(
         ["docker", "compose", "--profile", "spark", "ps", "-q", "spark"],
         cwd=LAB_ENV_DIR,

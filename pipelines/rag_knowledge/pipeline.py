@@ -5,10 +5,11 @@ import pathlib
 from typing import Any
 
 from rag_knowledge.indexer import (
+    cleanup_previous_indices,
     delete_index,
-    discard_staging_index,
     evaluate_dq,
     promote_staging_index,
+    rollback_staging_index,
     sync_index,
     upload_sample_docs,
 )
@@ -34,14 +35,22 @@ def dq(env: str, run_meta: dict[str, Any]) -> dict[str, bool]:
 def on_success(env: str, run_meta: dict[str, Any]) -> None:
     staging = (run_meta or {}).get("staging_index")
     if staging:
-        promote_staging_index(env, staging)
+        # Keep previous backing indices until on_finalize so a release-write failure can revert cleanly
+        run_meta["previous_indices"] = promote_staging_index(env, staging)
+
+
+def on_finalize(env: str, run_meta: dict[str, Any]) -> None:
+    old = (run_meta or {}).get("previous_indices") or []
+    if old:
+        cleanup_previous_indices(old, env=env)
 
 
 def on_failure(env: str, run_meta: dict[str, Any]) -> None:
     staging = (run_meta or {}).get("staging_index")
-    if staging:
-        discard_staging_index(staging, env=env)
-        print(f"  discarded rejected staging index {staging}; live alias unchanged")
+    previous = (run_meta or {}).get("previous_indices") or []
+    if staging or previous:
+        rollback_staging_index(env, staging, previous_indices=previous)
+        print(f"  discarded rejected staging index {staging}; live alias restored")
 
 
 def destroy(env: str) -> None:

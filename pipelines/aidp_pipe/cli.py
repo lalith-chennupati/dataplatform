@@ -183,6 +183,20 @@ def run_single(
         write_release(rel)
         raise SystemExit(1)
 
+    if hasattr(mod, "on_success"):
+        try:
+            mod.on_success(env, rel["metrics"])
+        except Exception as exc:
+            print(f"publish hook failed ({exc}); rolling back pre-run state", file=sys.stderr)
+            if cur and rel["snapshots_before"]:
+                restore_snapshots(cur, rel["snapshots_before"])
+            if hasattr(mod, "on_failure"):
+                mod.on_failure(env, rel["metrics"])
+            rel["status"] = "failed"
+            rel["openlineage"] = build_openlineage_event(rel)
+            write_release(rel)
+            raise SystemExit(1)
+
     rel["snapshots_after"] = capture_snapshots(cur, out_tables) if cur and out_tables else {}
     rel["rows"] = row_counts(cur, out_tables) if cur and out_tables else {}
     rel["status"] = "passed"
@@ -197,8 +211,8 @@ def run_single(
             mod.on_failure(env, rel["metrics"])
         raise SystemExit(1)
 
-    if hasattr(mod, "on_success"):
-        mod.on_success(env, rel["metrics"])
+    if hasattr(mod, "on_finalize"):
+        mod.on_finalize(env, rel["metrics"])
     return rel
 
 
