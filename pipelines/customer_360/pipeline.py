@@ -9,22 +9,40 @@ from aidp_pipe.config import env_config, render_template
 HERE = pathlib.Path(__file__).resolve().parent
 
 
+def _ingest_crm_from_postgres(env: str) -> int:
+    """Federate CRM customers from PostgreSQL into raw, masking PII in masked environments (QA)."""
+    e = env_config(env)
+    cur = trino_cursor(user="admin")
+    crm_raw = f"{env}_customer_raw.crm_snapshot"
+    trino_query(cur, f"DELETE FROM {crm_raw}")
+
+    if e["source_mode"] == "masked":
+        select_sql = (
+            "SELECT CAST(customer_id AS BIGINT), "
+            "concat('Masked-', CAST(customer_id AS VARCHAR)), "
+            "region, segment, "
+            "concat('masked-', substr(to_hex(sha256(to_utf8(lower(trim(email))))), 1, 12), '@example.invalid'), "
+            "current_timestamp "
+            "FROM postgresql.crm.customers"
+        )
+    else:
+        select_sql = (
+            "SELECT CAST(customer_id AS BIGINT), name, region, segment, email, current_timestamp "
+            "FROM postgresql.crm.customers"
+        )
+
+    trino_query(cur, f"INSERT INTO {crm_raw} {select_sql}")
+    return int(trino_query(cur, f"SELECT count(*) FROM {crm_raw}")[0][0])
+
+
 def seed(env: str, inject_bad: int = 0) -> None:
     cur = trino_cursor(user="admin")
     crm_raw = f"{env}_customer_raw.crm_snapshot"
     cases_raw = f"{env}_customer_raw.service_cases_raw"
 
-    # Federated ingest from operational PostgreSQL CRM via Trino's postgresql catalog
-    trino_query(cur, f"DELETE FROM {crm_raw}")
-    trino_query(
-        cur,
-        f"INSERT INTO {crm_raw} "
-        f"SELECT CAST(customer_id AS BIGINT), name, region, segment, email, current_timestamp "
-        f"FROM postgresql.crm.customers",
-    )
+    crm_cnt = _ingest_crm_from_postgres(env)
 
     if inject_bad > 0:
-        # Inject invalid email / null region rows to exercise filtering
         trino_query(
             cur,
             f"INSERT INTO {crm_raw} "
@@ -49,13 +67,15 @@ def seed(env: str, inject_bad: int = 0) -> None:
         f"FROM UNNEST(sequence(1, 600)) AS t(i)",
     )
 
-    crm_cnt = trino_query(cur, f"SELECT count(*) FROM {crm_raw}")[0][0]
     cases_cnt = trino_query(cur, f"SELECT count(*) FROM {cases_raw}")[0][0]
-    print(f"{crm_raw}: federated {crm_cnt} CRM rows from postgresql.crm.customers")
+    mode = env_config(env)["source_mode"]
+    print(f"{crm_raw}: federated {crm_cnt} CRM rows from postgresql.crm.customers (mode={mode})")
     print(f"{cases_raw}: seeded {cases_cnt} service cases")
 
 
 def run(env: str) -> dict:
+    # Refresh CRM snapshot from Postgres on every run so SCD Type 2 captures live CRM changes.
+    _ingest_crm_from_postgres(env)
     sql_parts = [
         render_template(f.read_text(), env)
         for f in sorted((HERE / "transforms").glob("*.sql"))
