@@ -10,9 +10,8 @@ import pathlib
 from typing import Any
 
 import requests
-from elasticsearch import Elasticsearch
 
-from aidp_pipe.clients import ES_URL, OLLAMA_URL, s3_client
+from aidp_pipe.clients import OLLAMA_URL, es_client, s3_client
 from aidp_pipe.config import env_config
 
 EMBED_MODEL = os.environ.get("AIDP_EMBED_MODEL", "nomic-embed-text")
@@ -75,7 +74,7 @@ def sync_index(env: str) -> dict[str, Any]:
     """Build a new staging physical index; do NOT touch the live alias until DQ passes."""
     bucket = env_config(env)["bucket"]
     c = s3_client()
-    es = Elasticsearch(ES_URL)
+    es = es_client(env)
     alias = index_name(env)
     ts = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d%H%M%S%f")
     staging_idx = f"{alias}-{ts}"
@@ -161,7 +160,7 @@ def sync_index(env: str) -> dict[str, Any]:
 
 def promote_staging_index(env: str, staging_idx: str) -> None:
     """Atomically swap the live alias to `staging_idx` and delete previous backing indices."""
-    es = Elasticsearch(ES_URL)
+    es = es_client(env)
     alias = index_name(env)
     old_indices: list[str] = []
 
@@ -182,11 +181,11 @@ def promote_staging_index(env: str, staging_idx: str) -> None:
             es.indices.delete(index=old)
 
 
-def discard_staging_index(staging_idx: str | None) -> None:
+def discard_staging_index(staging_idx: str | None, env: str = "dev") -> None:
     """Delete a rejected staging index without disturbing the live alias."""
     if not staging_idx:
         return
-    es = Elasticsearch(ES_URL)
+    es = es_client(env)
     if es.indices.exists(index=staging_idx):
         es.indices.delete(index=staging_idx)
 
@@ -198,7 +197,9 @@ def hybrid_search(
     k: int = 3,
     index_override: str | None = None,
 ) -> list[dict[str, Any]]:
-    es = Elasticsearch(ES_URL)
+    if not groups:
+        raise ValueError("groups must be a non-empty list for ACL-filtered search")
+    es = es_client(env)
     idx = index_override or index_name(env)
     qvec, _ = embed_text(query)
     acl_filter = {"terms": {"acl": groups}}
@@ -235,7 +236,7 @@ def evaluate_dq(
     docs_json: pathlib.Path,
     index_override: str | None = None,
 ) -> dict[str, bool]:
-    es = Elasticsearch(ES_URL)
+    es = es_client(env)
     idx = index_override or index_name(env)
     dq_cfg = env_config(env)["dq"]
     payload = json.loads(docs_json.read_text())
@@ -294,7 +295,7 @@ def evaluate_dq(
 
 
 def delete_index(env: str) -> None:
-    es = Elasticsearch(ES_URL)
+    es = es_client(env)
     alias = index_name(env)
     if es.indices.exists_alias(name=alias):
         for backing in list(es.indices.get_alias(name=alias).keys()):

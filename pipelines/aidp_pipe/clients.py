@@ -158,3 +158,29 @@ def run_spark_submit(env: str, script_path: pathlib.Path, script_args: list[str]
         return res.stdout
     finally:
         subprocess.run(["docker", "exec", cid, "rm", "-f", props_path], check=False)
+
+
+def es_client(env: str = "dev"):
+    """Return an Elasticsearch client.
+
+    Uses ES_API_KEY or ES_USER/ES_PASSWORD when configured. In approval-gated
+    environments (prod), refuses to connect to an unauthenticated Elasticsearch
+    endpoint unless AIDP_ALLOW_UNAUTH_ES=1 is explicitly set for local lab testing.
+    """
+    from elasticsearch import Elasticsearch
+
+    api_key = os.environ.get("ES_API_KEY")
+    user = os.environ.get("ES_USER")
+    password = os.environ.get("ES_PASSWORD")
+
+    if api_key:
+        return Elasticsearch(ES_URL, api_key=api_key)
+    if user and password:
+        return Elasticsearch(ES_URL, basic_auth=(user, password))
+
+    if env_config(env).get("requires_approval") and os.environ.get("AIDP_ALLOW_UNAUTH_ES") != "1":
+        raise RuntimeError(
+            f"REFUSED: Elasticsearch authentication (ES_API_KEY or ES_USER/ES_PASSWORD) is required "
+            f"for {env} to prevent direct search from bypassing document ACLs."
+        )
+    return Elasticsearch(ES_URL)

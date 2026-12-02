@@ -40,7 +40,7 @@ def on_success(env: str, run_meta: dict[str, Any]) -> None:
 def on_failure(env: str, run_meta: dict[str, Any]) -> None:
     staging = (run_meta or {}).get("staging_index")
     if staging:
-        discard_staging_index(staging)
+        discard_staging_index(staging, env=env)
         print(f"  discarded rejected staging index {staging}; live alias unchanged")
 
 
