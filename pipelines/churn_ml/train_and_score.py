@@ -107,9 +107,16 @@ def _current_champion_info(model_name: str) -> dict[str, Any] | None:
         return None
     try:
         _load_model_json_from_s3(source)
-    except Exception:
-        # Incompatible legacy (e.g. pickle) champion cannot be loaded safely; allow replacement
+    except (ValueError, json.JSONDecodeError):
+        # Incompatible legacy artifact schema cannot be loaded safely; allow replacement
         return None
+    except Exception as exc:
+        err_code = getattr(exc, "response", {}).get("Error", {}).get("Code")
+        if err_code in {"NoSuchKey", "404", "NotFound"}:
+            # Legacy pre-JSON (e.g. pickle) champion has no model.json; allow replacement
+            return None
+        # Propagate transient S3/network read errors so the champion quality gate is never skipped
+        raise
     auc = None
     if run_id:
         run_resp = requests.get(f"{base}/runs/get", params={"run_id": run_id}, timeout=15)
