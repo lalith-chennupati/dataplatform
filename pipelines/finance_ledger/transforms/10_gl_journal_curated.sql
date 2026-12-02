@@ -17,20 +17,25 @@ WHERE p.status = 'CLOSED';
 CREATE OR REPLACE TEMP VIEW classified_lines AS
 SELECT
     r.*,
-    (ecp.period IS NOT NULL) AS period_locked,
+    (ecp_src.period IS NOT NULL OR ecp_tgt.period IS NOT NULL) AS period_locked,
     CASE
         WHEN r.debit < 0 OR r.credit < 0 THEN 'negative_amount'
         WHEN NOT jb.is_balanced THEN 'unbalanced_journal'
-        WHEN ecp.period IS NOT NULL AND tgt.journal_id IS NULL THEN 'closed_period_new_entry'
-        WHEN ecp.period IS NOT NULL
+        WHEN ecp_tgt.period IS NOT NULL
+             AND (tgt.period <> r.period OR tgt.debit <> r.debit OR tgt.credit <> r.credit
+                  OR tgt.account_code <> r.account_code OR tgt.product_sku <> r.product_sku)
+             THEN 'closed_period_mutation'
+        WHEN ecp_src.period IS NOT NULL AND tgt.journal_id IS NULL THEN 'closed_period_new_entry'
+        WHEN ecp_src.period IS NOT NULL
              AND (tgt.debit <> r.debit OR tgt.credit <> r.credit) THEN 'closed_period_mutation'
         ELSE NULL
     END AS quarantine_reason
 FROM ${env}_finance_raw.gl_journal_raw r
 JOIN journal_balance jb ON r.journal_id = jb.journal_id
-LEFT JOIN existing_closed_periods ecp ON r.period = ecp.period
+LEFT JOIN existing_closed_periods ecp_src ON r.period = ecp_src.period
 LEFT JOIN ${env}_finance_curated.gl_journal tgt
-    ON r.journal_id = tgt.journal_id AND r.line_no = tgt.line_no;
+    ON r.journal_id = tgt.journal_id AND r.line_no = tgt.line_no
+LEFT JOIN existing_closed_periods ecp_tgt ON tgt.period = ecp_tgt.period;
 
 INSERT OVERWRITE ${env}_finance_curated.gl_journal_quarantine
 SELECT
