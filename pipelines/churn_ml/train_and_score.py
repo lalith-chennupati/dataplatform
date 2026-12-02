@@ -86,7 +86,11 @@ def _load_model_json_from_s3(artifact_uri: str) -> dict[str, Any]:
 
 
 def _current_champion_info(model_name: str) -> dict[str, Any] | None:
-    """Fetch the current champion version's AUC, artifact URI, and version string from MLflow."""
+    """Fetch the current champion version's AUC, artifact URI, and version string from MLflow.
+
+    Returns None if no champion exists or if the existing champion uses a legacy non-JSON artifact
+    that cannot be safely loaded by `predict_proba_from_json`.
+    """
     base = f"{MLFLOW_URL}/api/2.0/mlflow"
     resp = requests.get(
         f"{base}/registered-models/alias",
@@ -99,6 +103,13 @@ def _current_champion_info(model_name: str) -> dict[str, Any] | None:
     run_id = mv.get("run_id")
     source = mv.get("source")
     version = str(mv.get("version", ""))
+    if not source:
+        return None
+    try:
+        _load_model_json_from_s3(source)
+    except Exception:
+        # Incompatible legacy (e.g. pickle) champion cannot be loaded safely; allow replacement
+        return None
     auc = None
     if run_id:
         run_resp = requests.get(f"{base}/runs/get", params={"run_id": run_id}, timeout=15)
@@ -110,8 +121,28 @@ def _current_champion_info(model_name: str) -> dict[str, Any] | None:
     return {
         "auc": auc,
         "source": source,
+        "version": version,
         "version_label": f"{model_name}@v{version}(champion)",
     }
+
+
+def set_champion_alias(model_name: str, version: str) -> None:
+    """Point the MLflow `champion` alias at `version` (invoked only after all DQ gates pass)."""
+    base = f"{MLFLOW_URL}/api/2.0/mlflow"
+    requests.post(
+        f"{base}/registered-models/alias",
+        json={"name": model_name, "alias": "champion", "version": str(version)},
+        timeout=15,
+    ).raise_for_status()
+
+
+def delete_champion_alias(model_name: str) -> None:
+    base = f"{MLFLOW_URL}/api/2.0/mlflow"
+    requests.delete(
+        f"{base}/registered-models/alias",
+        params={"name": model_name, "alias": "champion"},
+        timeout=15,
+    )
 
 
 def _upload_and_verify_artifact(
@@ -213,14 +244,14 @@ def _mlflow_log_and_register(
     mv_resp.raise_for_status()
     version = str(mv_resp.json()["model_version"]["version"])
 
-    # 4. Set alias (champion only if gate + champion comparison pass; challenger otherwise)
-    alias = "champion" if promote else "challenger"
+    # 4. Always tag as challenger during run(); promotion to champion is deferred to on_success() after DQ passes
     requests.post(
         f"{base}/registered-models/alias",
-        json={"name": model_name, "alias": alias, "version": version},
+        json={"name": model_name, "alias": "challenger", "version": version},
         timeout=15,
     )
-    return f"{model_name}@v{version}({alias})", artifact_uri, True
+    label = f"{model_name}@v{version}({'champion' if promote else 'challenger'})"
+    return label, version, artifact_uri, True
 
 
 def train_and_score(env: str) -> dict[str, Any]:
@@ -275,7 +306,7 @@ def train_and_score(env: str) -> dict[str, Any]:
         and fairness_gap <= e["dq"]["max_fairness_gap"]
         and beats_champion
     )
-    candidate_version, candidate_uri, registered = _mlflow_log_and_register(
+    candidate_version, version_num, candidate_uri, registered = _mlflow_log_and_register(
         env, model_payload, snap_id, auc, fairness_gap, len(rows), promote=promote
     )
 
@@ -293,7 +324,10 @@ def train_and_score(env: str) -> dict[str, Any]:
             "auc": round(auc, 4),
             "champion_auc": None,
             "fairness_gap": fairness_gap,
+            "model_name": model_name,
             "model_version": candidate_version,
+            "candidate_version_num": version_num,
+            "previous_champion_version": champ["version"] if champ else None,
             "scoring_model_version": None,
             "artifact_uri": candidate_uri,
             "promoted": False,
@@ -318,7 +352,10 @@ def train_and_score(env: str) -> dict[str, Any]:
         "auc": round(auc, 4),
         "champion_auc": round(champ_auc, 4) if champ_auc is not None else None,
         "fairness_gap": fairness_gap,
+        "model_name": model_name,
         "model_version": candidate_version,
+        "candidate_version_num": version_num,
+        "previous_champion_version": champ["version"] if champ else None,
         "scoring_model_version": scoring_version,
         "artifact_uri": candidate_uri,
         "promoted": promote,
