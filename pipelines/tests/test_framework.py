@@ -113,3 +113,57 @@ def test_rag_chunking_and_fallback_embed():
     assert len(vec) == 128
     norm = sum(v * v for v in vec) ** 0.5
     assert abs(norm - 1.0) < 1e-4
+
+
+def test_prod_refuses_skip_promotion_gate(monkeypatch):
+    import pytest
+    from aidp_pipe import cli
+
+    monkeypatch.setattr(cli, "current_sha", lambda allow_dirty=False: "deadbeef12345678")
+    with pytest.raises(SystemExit, match="not permitted for prod"):
+        cli.run_single("sales_medallion", "prod", skip_promotion_gate=True)
+
+
+def test_prod_refuses_unauthenticated_elasticsearch(monkeypatch):
+    import pytest
+    from aidp_pipe.clients import es_client
+
+    monkeypatch.delenv("ES_API_KEY", raising=False)
+    monkeypatch.delenv("ES_USER", raising=False)
+    monkeypatch.delenv("ES_PASSWORD", raising=False)
+    monkeypatch.delenv("AIDP_ALLOW_UNAUTH_ES", raising=False)
+
+    with pytest.raises(RuntimeError, match="Elasticsearch authentication"):
+        es_client("prod")
+
+
+def test_hybrid_search_rejects_empty_groups():
+    import pytest
+    from rag_knowledge.indexer import hybrid_search
+
+    with pytest.raises(ValueError, match="non-empty"):
+        hybrid_search("dev", "treasury", [])
+
+
+def test_maintain_table_preserves_protected_rollback_snapshots(monkeypatch):
+    from aidp_pipe import iceberg
+
+    executed: list[str] = []
+
+    def fake_table_exists(_cur, _tbl):
+        return True
+
+    def fake_trino_query(_cur, sql):
+        executed.append(sql)
+        if "$files" in sql or "$snapshots" in sql:
+            return [(3,)]
+        return []
+
+    monkeypatch.setattr(iceberg, "table_exists", fake_table_exists)
+    monkeypatch.setattr(iceberg, "trino_query", fake_trino_query)
+    monkeypatch.setattr(iceberg, "snapshot_of", lambda _cur, _tbl: 200)
+
+    res = iceberg.maintain_table(None, "dev_sales_curated.orders", retention="0s", protected_snapshots={100, 200})
+    assert res["skipped_expiry"] is True
+    assert any("EXECUTE optimize" in s for s in executed)
+    assert not any("expire_snapshots" in s for s in executed)
