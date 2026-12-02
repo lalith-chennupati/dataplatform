@@ -100,8 +100,28 @@ def row_counts(cur, tables: list[str]) -> dict[str, int]:
     return out
 
 
-def maintain_table(cur, full_table: str, retention: str = "0s") -> dict[str, Any]:
-    """Run Iceberg compaction (optimize), snapshot expiration, and orphan file cleanup via Trino."""
+def snapshot_exists(cur, full_table: str, sid: int) -> bool:
+    if not table_exists(cur, full_table):
+        return False
+    schema, table = full_table.split(".")
+    rows = trino_query(
+        cur,
+        f'SELECT 1 FROM {schema}."{table}$snapshots" WHERE snapshot_id = {int(sid)} LIMIT 1',
+    )
+    return bool(rows)
+
+
+def maintain_table(
+    cur,
+    full_table: str,
+    retention: str = "0s",
+    protected_snapshots: set[int] | None = None,
+) -> dict[str, Any]:
+    """Run Iceberg compaction (optimize), snapshot expiration, and orphan file cleanup via Trino.
+
+    If `protected_snapshots` contains rollback targets from active release history (`live_chain`),
+    snapshot expiration is skipped so rollback targets are never erased.
+    """
     if not table_exists(cur, full_table):
         return {"table": full_table, "status": "missing"}
     schema, table = full_table.split(".")
@@ -109,8 +129,18 @@ def maintain_table(cur, full_table: str, retention: str = "0s") -> dict[str, Any
     snaps_before = int(trino_query(cur, f'SELECT count(*) FROM {schema}."{table}$snapshots"')[0][0])
 
     trino_query(cur, f"ALTER TABLE {full_table} EXECUTE optimize")
-    trino_query(cur, f"ALTER TABLE {full_table} EXECUTE expire_snapshots(retention_threshold => '{retention}')")
-    trino_query(cur, f"ALTER TABLE {full_table} EXECUTE remove_orphan_files(retention_threshold => '{retention}')")
+
+    current_sid = snapshot_of(cur, full_table)
+    non_current_protected = {
+        sid for sid in (protected_snapshots or set()) if sid is not None and sid != current_sid
+    }
+    skipped_expiry = False
+    if non_current_protected:
+        # Preserve snapshots referenced by live_chain() rollback targets
+        skipped_expiry = True
+    else:
+        trino_query(cur, f"ALTER TABLE {full_table} EXECUTE expire_snapshots(retention_threshold => '{retention}')")
+        trino_query(cur, f"ALTER TABLE {full_table} EXECUTE remove_orphan_files(retention_threshold => '{retention}')")
 
     files_after = int(trino_query(cur, f'SELECT count(*) FROM {schema}."{table}$files"')[0][0])
     snaps_after = int(trino_query(cur, f'SELECT count(*) FROM {schema}."{table}$snapshots"')[0][0])
@@ -120,5 +150,6 @@ def maintain_table(cur, full_table: str, retention: str = "0s") -> dict[str, Any
         "files_after": files_after,
         "snapshots_before": snaps_before,
         "snapshots_after": snaps_after,
+        "skipped_expiry": skipped_expiry,
         "status": "ok",
     }

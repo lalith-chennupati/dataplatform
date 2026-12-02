@@ -28,6 +28,7 @@ from .iceberg import (
     maintain_table,
     restore_snapshots,
     row_counts,
+    snapshot_exists,
 )
 from .lineage import (
     build_openlineage_event,
@@ -175,11 +176,15 @@ def run_single(
         if cur and rel["snapshots_before"]:
             print(f"gate failed: rolling back {name} ({env}) Iceberg outputs to pre-run snapshots")
             restore_snapshots(cur, rel["snapshots_before"])
+        if hasattr(mod, "on_failure"):
+            mod.on_failure(env, rel["metrics"])
         rel["status"] = "failed"
         rel["openlineage"] = build_openlineage_event(rel)
         write_release(rel)
         raise SystemExit(1)
 
+    if hasattr(mod, "on_success"):
+        mod.on_success(env, rel["metrics"])
     rel["snapshots_after"] = capture_snapshots(cur, out_tables) if cur and out_tables else {}
     rel["rows"] = row_counts(cur, out_tables) if cur and out_tables else {}
     rel["status"] = "passed"
@@ -190,6 +195,8 @@ def run_single(
         print(f"failed to write release record ({exc}); restoring snapshots", file=sys.stderr)
         if cur and rel["snapshots_before"]:
             restore_snapshots(cur, rel["snapshots_before"])
+        if hasattr(mod, "on_failure"):
+            mod.on_failure(env, rel["metrics"])
         raise SystemExit(1)
     return rel
 
@@ -266,6 +273,16 @@ def cmd_rollback(args) -> None:
         raise SystemExit(f"No earlier passed release for {name} in {env} to roll back to")
     target = targets[-1]
     cur = trino_cursor(user=env_config(env)["service_account"])
+    missing = [
+        f"{t}@{sid}"
+        for t, sid in (target.get("snapshots_after") or {}).items()
+        if sid is not None and not snapshot_exists(cur, t, sid)
+    ]
+    if missing:
+        raise SystemExit(
+            f"REFUSED: rollback target {short_sha(target['git_sha'])} references expired snapshots: "
+            f"{', '.join(missing)}"
+        )
     print(f"rolling {name} ({env}) back from {short_sha(current['git_sha'])} to {short_sha(target['git_sha'])}")
     restore_snapshots(cur, target.get("snapshots_after", {}))
     rec = {
@@ -285,15 +302,25 @@ def cmd_maintain(args) -> None:
         tables = output_tables_for(name, args.env)
         if not tables:
             continue
+        # Collect snapshots referenced by live_chain() so maintenance never erases active rollback targets
+        chain = live_chain(list_releases(name, args.env))
+        protected_by_table: dict[str, set[int]] = {}
+        for rel in chain:
+            for t, sid in (rel.get("snapshots_after") or {}).items():
+                if sid is not None:
+                    protected_by_table.setdefault(t, set()).add(int(sid))
         print(f"\n=== maintain: {name} ({args.env}) retention={args.retention} ===")
         for t in tables:
-            res = maintain_table(cur, t, retention=args.retention)
+            res = maintain_table(
+                cur, t, retention=args.retention, protected_snapshots=protected_by_table.get(t)
+            )
             if res["status"] == "missing":
                 print(f"  {t}: skipped (not created)")
             else:
+                note = " (expiry skipped to preserve rollback targets)" if res.get("skipped_expiry") else ""
                 print(
                     f"  {t}: files {res['files_before']}->{res['files_after']}, "
-                    f"snapshots {res['snapshots_before']}->{res['snapshots_after']}"
+                    f"snapshots {res['snapshots_before']}->{res['snapshots_after']}{note}"
                 )
 
 

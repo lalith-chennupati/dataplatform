@@ -135,8 +135,54 @@ def _stage_landing_to_spark(env: str) -> tuple[str, str]:
     return landing_dir, ckpt_dir
 
 
+def _backup_checkpoint(env: str) -> None:
+    cid = subprocess.run(
+        ["docker", "compose", "--profile", "spark", "ps", "-q", "spark"],
+        cwd=LAB_ENV_DIR,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    if cid:
+        ckpt = f"/tmp/aidp_stream/{env}/checkpoint"
+        bak = f"/tmp/aidp_stream/{env}/checkpoint.bak"
+        subprocess.run(
+            ["docker", "exec", cid, "sh", "-c", f"rm -rf {bak} && ([ -d {ckpt} ] && cp -a {ckpt} {bak} || true)"],
+            check=True,
+        )
+
+
+def on_failure(env: str, _meta: dict) -> None:
+    """Restore pre-run Spark streaming checkpoint so rolled-back batches replay cleanly on retry."""
+    cid = subprocess.run(
+        ["docker", "compose", "--profile", "spark", "ps", "-q", "spark"],
+        cwd=LAB_ENV_DIR,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    if cid:
+        ckpt = f"/tmp/aidp_stream/{env}/checkpoint"
+        bak = f"/tmp/aidp_stream/{env}/checkpoint.bak"
+        subprocess.run(
+            ["docker", "exec", cid, "sh", "-c", f"rm -rf {ckpt} && ([ -d {bak} ] && mv {bak} {ckpt} || true)"],
+            check=False,
+        )
+        print(f"  restored Spark streaming checkpoint for supply_streaming ({env})")
+
+
+def on_success(env: str, _meta: dict) -> None:
+    cid = subprocess.run(
+        ["docker", "compose", "--profile", "spark", "ps", "-q", "spark"],
+        cwd=LAB_ENV_DIR,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    if cid:
+        subprocess.run(["docker", "exec", cid, "rm", "-rf", f"/tmp/aidp_stream/{env}/checkpoint.bak"], check=False)
+
+
 def run(env: str) -> dict:
     landing_dir, ckpt_dir = _stage_landing_to_spark(env)
+    _backup_checkpoint(env)
     run_spark_submit(env, HERE / "stream_shipments.py", [env, landing_dir, ckpt_dir])
     cur = trino_cursor(user=env_config(env)["service_account"])
     ships = trino_query(cur, f"SELECT count(*) FROM {env}_supply_curated.shipments")[0][0]
