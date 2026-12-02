@@ -9,14 +9,12 @@ from aidp_pipe.config import env_config, render_template
 HERE = pathlib.Path(__file__).resolve().parent
 
 
-INJECTED_ID_START = 900000
-
-
 def _ingest_crm_from_postgres(env: str, clear_injected: bool = False) -> int:
     """Federate CRM customers from PostgreSQL into raw, masking PII in masked environments (QA).
 
-    Preserves synthetic injected test rows (customer_id >= INJECTED_ID_START) during `run()`
-    so `seed --inject-bad` rows reach the customer_master filter; `seed()` clears them first.
+    Synthetic bad test rows injected by `seed --inject-bad` use negative customer_id values (< 0),
+    strictly disjoint from real Postgres customer_id values (>= 0), so `run()` refreshes all live
+    Postgres rows without duplicating high IDs or wiping injected test records.
     """
     e = env_config(env)
     cur = trino_cursor(user="admin")
@@ -24,7 +22,7 @@ def _ingest_crm_from_postgres(env: str, clear_injected: bool = False) -> int:
     if clear_injected:
         trino_query(cur, f"DELETE FROM {crm_raw}")
     else:
-        trino_query(cur, f"DELETE FROM {crm_raw} WHERE customer_id < {INJECTED_ID_START}")
+        trino_query(cur, f"DELETE FROM {crm_raw} WHERE customer_id >= 0")
 
     if e["source_mode"] == "masked":
         select_sql = (
@@ -35,12 +33,14 @@ def _ingest_crm_from_postgres(env: str, clear_injected: bool = False) -> int:
             "THEN concat('masked-', substr(to_hex(sha256(to_utf8(lower(trim(email))))), 1, 12), '@example.invalid') "
             "ELSE 'invalid-email' END, "
             "current_timestamp "
-            "FROM postgresql.crm.customers"
+            "FROM postgresql.crm.customers "
+            "WHERE customer_id >= 0"
         )
     else:
         select_sql = (
             "SELECT CAST(customer_id AS BIGINT), name, region, segment, email, current_timestamp "
-            "FROM postgresql.crm.customers"
+            "FROM postgresql.crm.customers "
+            "WHERE customer_id >= 0"
         )
 
     trino_query(cur, f"INSERT INTO {crm_raw} {select_sql}")
@@ -58,7 +58,7 @@ def seed(env: str, inject_bad: int = 0) -> None:
         trino_query(
             cur,
             f"INSERT INTO {crm_raw} "
-            f"SELECT {INJECTED_ID_START} + i, 'Bad User', NULL, 'SMB', 'not-an-email', current_timestamp "
+            f"SELECT -CAST(i AS BIGINT), 'Bad User', NULL, 'SMB', 'not-an-email', current_timestamp "
             f"FROM UNNEST(sequence(1, {inject_bad})) AS t(i)",
         )
 
