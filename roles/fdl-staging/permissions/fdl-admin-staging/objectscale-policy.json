@@ -13,14 +13,12 @@
       }
     },
     {
-      "Sid": "FdlStagingAdminBucketManagement",
+      "Sid": "FdlStagingAdminBucketReadMetadata",
       "Effect": "Allow",
       "Action": [
         "s3:GetBucketLocation",
         "s3:GetBucketPolicy",
-        "s3:PutBucketPolicy",
-        "s3:GetLifecycleConfiguration",
-        "s3:PutLifecycleConfiguration"
+        "s3:GetLifecycleConfiguration"
       ],
       "Resource": "arn:aws:s3:::aidp-staging"
     },

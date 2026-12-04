@@ -22,7 +22,8 @@ privileges:
   objectscale:
     bucket: aidp-staging
     prefix: fdl/
-    actions: [ListBucket, GetBucketPolicy, PutBucketPolicy, GetBucketQuota, PutBucketQuota, GetObject, PutObject, DeleteObject]
+    actions: [ListBucket, GetBucketLocation, GetBucketPolicy, GetLifecycleConfiguration, GetObject, PutObject, DeleteObject, AbortMultipartUpload]
+    note: Bucket-wide policy/lifecycle mutations on shared bucket aidp-staging remain platform-admin only (or require a dedicated aidp-staging-fdl bucket).
   powerscale:
     path: /ifs/aidp/staging/fdl/
     access: Access Zone / Quota / Snapshot Admin
