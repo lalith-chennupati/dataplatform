@@ -91,8 +91,9 @@ Sign in to the **Dell ObjectScale Portal** → **Identity & Access (IAM)**:
    kubectl apply -f roles/fdl-staging/permissions/fdl-viewer-staging/k8s-rbac.yaml
    ```
 2. **Grafana UI** (**Administration → Authentication → Generic OAuth**):
-   - Set **Role attribute path** to:
-     `contains(groups[*], 'dbx-fdl-admin-staging') && 'Admin' || contains(groups[*], 'dbx-fdl-engineer-staging') && 'Editor' || contains(groups[*], 'dbx-fdl-viewer-staging') && 'Viewer'`
+   - Set **Role attribute path** so `dbx-fdl-admin-staging` does **not** gain organization-wide Grafana `Admin`:
+     `contains(groups[*], 'dbx-fdl-admin-staging') && 'Editor' || contains(groups[*], 'dbx-fdl-engineer-staging') && 'Editor' || contains(groups[*], 'dbx-fdl-viewer-staging') && 'Viewer'`
+   - Scope dashboard/alert administration to the **`fdl-staging`** folder only: create a Grafana Team mapped to AD group `dbx-fdl-admin-staging` (via Team Sync) and grant that team **Admin** permission on the `fdl-staging` folder and its alert rules.
 
 ---
 
