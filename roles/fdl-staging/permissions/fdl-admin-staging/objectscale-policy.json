@@ -2,22 +2,27 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "FdlStagingAdminBucketManagement",
+      "Sid": "FdlStagingAdminListPrefix",
       "Effect": "Allow",
-      "Action": [
-        "s3:ListBucket",
-        "s3:GetBucketLocation",
-        "s3:GetBucketPolicy",
-        "s3:PutBucketPolicy",
-        "s3:GetLifecycleConfiguration",
-        "s3:PutLifecycleConfiguration"
-      ],
+      "Action": ["s3:ListBucket"],
       "Resource": "arn:aws:s3:::aidp-staging",
       "Condition": {
         "StringLike": {
           "s3:prefix": ["fdl/*", "fdl"]
         }
       }
+    },
+    {
+      "Sid": "FdlStagingAdminBucketManagement",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetBucketLocation",
+        "s3:GetBucketPolicy",
+        "s3:PutBucketPolicy",
+        "s3:GetLifecycleConfiguration",
+        "s3:PutLifecycleConfiguration"
+      ],
+      "Resource": "arn:aws:s3:::aidp-staging"
     },
     {
       "Sid": "FdlStagingAdminObjectFullControl",

@@ -4,13 +4,19 @@
     {
       "Sid": "FdlStagingEngineerListPrefix",
       "Effect": "Allow",
-      "Action": ["s3:ListBucket", "s3:GetBucketLocation"],
+      "Action": ["s3:ListBucket"],
       "Resource": "arn:aws:s3:::aidp-staging",
       "Condition": {
         "StringLike": {
           "s3:prefix": ["fdl/*", "fdl"]
         }
       }
+    },
+    {
+      "Sid": "FdlStagingEngineerBucketLocation",
+      "Effect": "Allow",
+      "Action": ["s3:GetBucketLocation"],
+      "Resource": "arn:aws:s3:::aidp-staging"
     },
     {
       "Sid": "FdlStagingEngineerReadWriteObjects",
