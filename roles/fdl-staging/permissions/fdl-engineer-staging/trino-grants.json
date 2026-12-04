@@ -1,0 +1,49 @@
+{
+  "role": "fdl-engineer-staging",
+  "ad_group": "dbx-fdl-engineer-staging",
+  "catalogs": [
+    {"group": "dbx-fdl-engineer-staging", "catalog": "iceberg", "allow": "all"}
+  ],
+  "schemas": [
+    {"group": "dbx-fdl-engineer-staging", "catalog": "iceberg", "schema": "staging_fdl_raw", "owner": false},
+    {"group": "dbx-fdl-engineer-staging", "catalog": "iceberg", "schema": "staging_fdl_curated", "owner": false},
+    {"group": "dbx-fdl-engineer-staging", "catalog": "iceberg", "schema": "staging_fdl_consumption", "owner": false}
+  ],
+  "tables": [
+    {
+      "group": "dbx-fdl-engineer-staging",
+      "catalog": "iceberg",
+      "schema": "staging_fdl_raw",
+      "table": ".*",
+      "privileges": ["SELECT", "INSERT", "DELETE", "UPDATE"]
+    },
+    {
+      "group": "dbx-fdl-engineer-staging",
+      "catalog": "iceberg",
+      "schema": "staging_fdl_curated",
+      "table": "accounts",
+      "privileges": ["SELECT"],
+      "columns": [
+        {"name": "email", "mask": "'***@masked.invalid'"},
+        {"name": "ssn_last4", "mask": "'XXXX'"}
+      ]
+    },
+    {
+      "group": "dbx-fdl-engineer-staging",
+      "catalog": "iceberg",
+      "schema": "staging_fdl_curated",
+      "table": ".*",
+      "privileges": ["SELECT", "INSERT", "DELETE", "UPDATE"]
+    },
+    {
+      "group": "dbx-fdl-engineer-staging",
+      "catalog": "iceberg",
+      "schema": "staging_fdl_consumption",
+      "table": ".*",
+      "privileges": ["SELECT", "INSERT", "DELETE", "UPDATE"]
+    }
+  ],
+  "queries": [
+    {"group": "dbx-fdl-engineer-staging", "allow": ["execute"]}
+  ]
+}

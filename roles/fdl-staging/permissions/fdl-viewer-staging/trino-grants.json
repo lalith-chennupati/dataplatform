@@ -1,0 +1,22 @@
+{
+  "role": "fdl-viewer-staging",
+  "ad_group": "dbx-fdl-viewer-staging",
+  "catalogs": [
+    {"group": "dbx-fdl-viewer-staging", "catalog": "iceberg", "allow": "read-only"}
+  ],
+  "schemas": [
+    {"group": "dbx-fdl-viewer-staging", "catalog": "iceberg", "schema": "staging_fdl_consumption", "owner": false}
+  ],
+  "tables": [
+    {
+      "group": "dbx-fdl-viewer-staging",
+      "catalog": "iceberg",
+      "schema": "staging_fdl_consumption",
+      "table": ".*",
+      "privileges": ["SELECT"]
+    }
+  ],
+  "queries": [
+    {"group": "dbx-fdl-viewer-staging", "allow": ["execute"]}
+  ]
+}

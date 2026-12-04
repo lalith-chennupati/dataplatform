@@ -1,0 +1,39 @@
+# Role specification: fdl-engineer-staging
+id: fdl-engineer-staging
+ad_group: dbx-fdl-engineer-staging
+environment: staging
+domain: fdl
+keycloak_realm: aidp-staging
+owner: FDL Domain Owner
+approver: FDL Domain Owner
+duration: standing (quarterly access review)
+purpose: >
+  Build, test, and troubleshoot FDL data pipelines in staging: read/write
+  Iceberg tables across raw, curated, and consumption layers (with PII
+  columns masked on curated tables), read/write staging S3 prefixes, and
+  submit Spark/batch jobs in the fdl-staging Kubernetes namespace.
+
+privileges:
+  trino:
+    system_catalog: none (cannot view or kill other users' queries)
+    schemas:
+      - {schema: staging_fdl_raw, access: write}
+      - {schema: staging_fdl_curated, access: write (read-only on PII-masked tables such as accounts), pii_masking: masked}
+      - {schema: staging_fdl_consumption, access: write}
+  objectscale:
+    bucket: aidp-staging
+    prefix: fdl/
+    actions: [ListBucket, GetObject, PutObject, DeleteObject]
+  powerscale:
+    path: /ifs/aidp/staging/fdl/
+    access: Read/Write on landing and workspace directories
+  kubernetes:
+    namespace: fdl-staging
+    access: Edit Deployments, Jobs, CronJobs, ConfigMaps, and view Pod logs (no Secrets or RBAC)
+  mlflow:
+    access: Create experiments/runs and register staging model versions
+  grafana:
+    access: Editor on fdl-staging pipeline dashboards
+
+separation_of_duties:
+  - Must not be combined with fdl-admin-staging or prod release approvers.
