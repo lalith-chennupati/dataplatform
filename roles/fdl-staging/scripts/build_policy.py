@@ -32,6 +32,15 @@ def build_rules() -> dict:
         }
     ]
     queries = [{"group": "aidp-break-glass", "allow": ["execute", "view", "kill"]}]
+    procedures = [
+        {
+            "group": "aidp-break-glass",
+            "catalog": ".*",
+            "schema": ".*",
+            "procedure": ".*",
+            "privileges": ["EXECUTE"],
+        }
+    ]
 
     seen_groups = set()
     for role_dir in load_role_dirs():
@@ -50,18 +59,21 @@ def build_rules() -> dict:
         schemas.extend(grants.get("schemas", []))
         tables.extend(grants.get("tables", []))
         queries.extend(grants.get("queries", []))
+        procedures.extend(grants.get("procedures", []))
 
     # Deny-by-default trailing rules
     catalogs.append({"allow": "none"})
     schemas.append({"owner": False})
     tables.append({"privileges": []})
     queries.append({"allow": []})
+    procedures.append({"privileges": []})
 
     return {
         "catalogs": catalogs,
         "schemas": schemas,
         "tables": tables,
         "queries": queries,
+        "procedures": procedures,
     }
 
 

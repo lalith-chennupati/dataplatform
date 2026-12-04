@@ -248,5 +248,28 @@
     {
       "allow": []
     }
+  ],
+  "procedures": [
+    {
+      "group": "aidp-break-glass",
+      "catalog": ".*",
+      "schema": ".*",
+      "procedure": ".*",
+      "privileges": [
+        "EXECUTE"
+      ]
+    },
+    {
+      "group": "dbx-fdl-admin-staging",
+      "catalog": "system",
+      "schema": "runtime",
+      "procedure": "kill_query",
+      "privileges": [
+        "EXECUTE"
+      ]
+    },
+    {
+      "privileges": []
+    }
   ]
 }

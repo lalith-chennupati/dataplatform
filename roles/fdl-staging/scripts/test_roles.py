@@ -51,6 +51,9 @@ def verify() -> int:
         # dbx-fdl-admin-staging (alice-fdl-admin): full control + system catalog + unmasked PII
         ("dbx-fdl-admin-staging", "alice-fdl-admin", "system catalog read",
          "SELECT count(*) FROM system.runtime.queries", True, None),
+        ("dbx-fdl-admin-staging", "alice-fdl-admin", "kill_query procedure auth",
+         "CALL system.runtime.kill_query(query_id => '00000000_000000_00000_nonexistent', message => 'test')",
+         False, lambda msg: "Access Denied" not in str(msg)),
         ("dbx-fdl-admin-staging", "alice-fdl-admin", "raw SELECT",
          "SELECT count(*) FROM iceberg.staging_fdl_raw.transactions_raw", True, None),
         ("dbx-fdl-admin-staging", "alice-fdl-admin", "raw INSERT",
@@ -90,7 +93,7 @@ def verify() -> int:
     failures = 0
     for ad_group, user, label, sql, want_allow, validator in checks:
         ok, res = try_sql(user, sql)
-        passed = (ok == want_allow) and (validator(res) if (ok and validator) else True)
+        passed = (ok == want_allow) and (validator(res) if validator else True)
         tag = "PASS" if passed else "FAIL"
         if not passed:
             failures += 1
