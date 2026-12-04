@@ -166,10 +166,7 @@
       "schema": "staging_fdl_curated",
       "table": "accounts",
       "privileges": [
-        "SELECT",
-        "INSERT",
-        "DELETE",
-        "UPDATE"
+        "SELECT"
       ],
       "columns": [
         {

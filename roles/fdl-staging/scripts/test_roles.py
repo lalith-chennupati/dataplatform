@@ -69,6 +69,8 @@ def verify() -> int:
         ("dbx-fdl-engineer-staging", "bob-fdl-eng", "curated PII masked",
          "SELECT email, ssn_last4 FROM iceberg.staging_fdl_curated.accounts WHERE account_id = 101", True,
          lambda rows: rows == [["***@masked.invalid", "XXXX"]]),
+        ("dbx-fdl-engineer-staging", "bob-fdl-eng", "curated PII write denied",
+         "INSERT INTO iceberg.staging_fdl_curated.accounts VALUES (103, 'Test', 'a@b.com', '0000', 'SMB')", False, None),
         ("dbx-fdl-engineer-staging", "bob-fdl-eng", "consumption INSERT",
          "INSERT INTO iceberg.staging_fdl_consumption.daily_summary VALUES (DATE '2026-12-03', 'Enterprise', 1, 55.0)", True, None),
 

@@ -55,8 +55,9 @@ Open each role's **Privileges** tab and click **Add privilege** (matches `permis
    - **Catalog `iceberg` → Schemas `staging_fdl_raw`, `staging_fdl_curated`, `staging_fdl_consumption`**:
      `Create schema`, `Drop schema`, `Create table`, `Drop table`, `Alter table`, `Select`, `Insert`, `Update`, `Delete`, `Show`
 2. **`fdl-engineer-staging`** (`permissions/fdl-engineer-staging/trino-grants.json`):
-   - **Catalog `iceberg` → Schemas `staging_fdl_raw`, `staging_fdl_curated`, `staging_fdl_consumption`**:
+   - **Catalog `iceberg` → Schemas `staging_fdl_raw`, `staging_fdl_curated` (non-PII tables), `staging_fdl_consumption`**:
      `Select`, `Insert`, `Update`, `Delete`, `Show`
+   - **PII-masked table `iceberg.staging_fdl_curated.accounts`**: grant `Select` / `Show` only (Trino rejects writes to tables with active column masks; writes to PII tables run via `fdl-admin-staging` or the pipeline service account).
    - **Column masks** (**Access control → Column masks → Add mask**):
      - Target: `iceberg.staging_fdl_curated.accounts`, column `email`, role `fdl-engineer-staging`, mask expression: `'***@masked.invalid'`
      - Target: `iceberg.staging_fdl_curated.accounts`, column `ssn_last4`, role `fdl-engineer-staging`, mask expression: `'XXXX'`

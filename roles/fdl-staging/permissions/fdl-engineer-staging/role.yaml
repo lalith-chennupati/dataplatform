@@ -18,7 +18,7 @@ privileges:
     system_catalog: none (cannot view or kill other users' queries)
     schemas:
       - {schema: staging_fdl_raw, access: write}
-      - {schema: staging_fdl_curated, access: write, pii_masking: masked}
+      - {schema: staging_fdl_curated, access: write (read-only on PII-masked tables such as accounts), pii_masking: masked}
       - {schema: staging_fdl_consumption, access: write}
   objectscale:
     bucket: aidp-staging

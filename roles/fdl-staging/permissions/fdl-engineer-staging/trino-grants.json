@@ -22,7 +22,7 @@
       "catalog": "iceberg",
       "schema": "staging_fdl_curated",
       "table": "accounts",
-      "privileges": ["SELECT", "INSERT", "DELETE", "UPDATE"],
+      "privileges": ["SELECT"],
       "columns": [
         {"name": "email", "mask": "'***@masked.invalid'"},
         {"name": "ssn_last4", "mask": "'XXXX'"}
