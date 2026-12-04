@@ -1,0 +1,36 @@
+# Role specification: fdl-viewer-staging
+id: fdl-viewer-staging
+ad_group: dbx-fdl-viewer-staging
+environment: staging
+domain: fdl
+keycloak_realm: aidp-staging
+owner: FDL Domain Owner
+approver: FDL Domain Owner
+duration: standing (quarterly access review)
+purpose: >
+  Read-only access to published FDL staging consumption data products,
+  BI dashboards, and ACL-filtered search indexes. No access to raw or
+  curated tables, no direct object-storage reads, and no write privileges.
+
+privileges:
+  trino:
+    system_catalog: none
+    schemas:
+      - {schema: staging_fdl_consumption, access: read}
+  objectscale:
+    bucket: aidp-staging
+    prefix: fdl/
+    actions: []  # Explicit deny; all data access goes through Trino/BI
+  powerscale:
+    path: /ifs/aidp/staging/fdl/
+    access: None
+  kubernetes:
+    namespace: fdl-staging
+    access: View-only on Pods, Jobs, and logs (no Secrets, no mutations)
+  search:
+    access: Query fdl-staging indexes with document ACLs enforced
+  grafana:
+    access: Viewer on fdl-staging business dashboards
+
+separation_of_duties:
+  - Compatible with other viewer roles; never grants write or admin rights.

@@ -1,0 +1,10 @@
+# Compose overlay mounting roles/fdl-staging Trino RBAC policy and AD-group stand-in.
+# Run from labs/env:
+#   docker compose -f docker-compose.yml -f ../../roles/fdl-staging/sample-dataset/docker-compose.fdl-roles.yml --profile core up -d --force-recreate trino
+services:
+  trino:
+    volumes:
+      - ./trino/roles/access-control.properties:/etc/trino/access-control.properties:ro
+      - ./trino/roles/group-provider.properties:/etc/trino/group-provider.properties:ro
+      - ../../roles/fdl-staging/sample-dataset/trino-rules.json:/etc/trino/rules.json:ro
+      - ../../roles/fdl-staging/sample-dataset/group.txt:/etc/trino/group.txt:ro

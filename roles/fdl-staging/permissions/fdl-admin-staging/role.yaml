@@ -1,0 +1,40 @@
+# Role specification: fdl-admin-staging
+id: fdl-admin-staging
+ad_group: dbx-fdl-admin-staging
+environment: staging
+domain: fdl
+keycloak_realm: aidp-staging
+owner: SRE Lead / FDL Domain Owner
+approver: SRE Manager (four-eyes, non-requester)
+duration: jit (max 4h via PAM with change ticket)
+purpose: >
+  Administer the FDL staging workspace: manage schemas, table lifecycle,
+  Trino query monitoring/cancellation, storage bucket policies/quotas,
+  and Kubernetes namespace configuration for fdl-staging.
+
+privileges:
+  trino:
+    system_catalog: read-only (view and kill runaway queries)
+    schemas:
+      - {schema: staging_fdl_raw, access: owner}
+      - {schema: staging_fdl_curated, access: owner, pii_masking: unmasked}
+      - {schema: staging_fdl_consumption, access: owner}
+  objectscale:
+    bucket: aidp-staging
+    prefix: fdl/
+    actions: [ListBucket, GetBucketPolicy, PutBucketPolicy, GetBucketQuota, PutBucketQuota, GetObject, PutObject, DeleteObject]
+  powerscale:
+    path: /ifs/aidp/staging/fdl/
+    access: Access Zone / Quota / Snapshot Admin
+  kubernetes:
+    namespace: fdl-staging
+    access: Namespace admin (Deployments, Jobs, ConfigMaps, RBAC within fdl-staging)
+  keycloak:
+    realm: aidp-staging
+    access: Manage fdl-staging clients and mappers (AD group membership managed in AD/Entra only)
+  grafana:
+    access: Admin on fdl-staging dashboards and alerts
+
+separation_of_duties:
+  - Must not be combined with security-auditor.
+  - Production equivalent requires JIT elevation and must not bypass CI release gates.

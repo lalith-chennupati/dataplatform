@@ -1,0 +1,14 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "FdlStagingViewerDenyDirectObjectAccess",
+      "Effect": "Deny",
+      "Action": "s3:*",
+      "Resource": [
+        "arn:aws:s3:::aidp-staging",
+        "arn:aws:s3:::aidp-staging/*"
+      ]
+    }
+  ]
+}

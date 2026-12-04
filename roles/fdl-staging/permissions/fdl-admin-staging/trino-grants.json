@@ -1,0 +1,46 @@
+{
+  "role": "fdl-admin-staging",
+  "ad_group": "dbx-fdl-admin-staging",
+  "catalogs": [
+    {"group": "dbx-fdl-admin-staging", "catalog": "system", "allow": "read-only"},
+    {"group": "dbx-fdl-admin-staging", "catalog": "iceberg", "allow": "all"}
+  ],
+  "schemas": [
+    {"group": "dbx-fdl-admin-staging", "catalog": "iceberg", "schema": "staging_fdl_raw", "owner": true},
+    {"group": "dbx-fdl-admin-staging", "catalog": "iceberg", "schema": "staging_fdl_curated", "owner": true},
+    {"group": "dbx-fdl-admin-staging", "catalog": "iceberg", "schema": "staging_fdl_consumption", "owner": true}
+  ],
+  "tables": [
+    {
+      "group": "dbx-fdl-admin-staging",
+      "catalog": "system",
+      "schema": ".*",
+      "table": ".*",
+      "privileges": ["SELECT"]
+    },
+    {
+      "group": "dbx-fdl-admin-staging",
+      "catalog": "iceberg",
+      "schema": "staging_fdl_raw",
+      "table": ".*",
+      "privileges": ["SELECT", "INSERT", "DELETE", "UPDATE", "OWNERSHIP", "GRANT_SELECT"]
+    },
+    {
+      "group": "dbx-fdl-admin-staging",
+      "catalog": "iceberg",
+      "schema": "staging_fdl_curated",
+      "table": ".*",
+      "privileges": ["SELECT", "INSERT", "DELETE", "UPDATE", "OWNERSHIP", "GRANT_SELECT"]
+    },
+    {
+      "group": "dbx-fdl-admin-staging",
+      "catalog": "iceberg",
+      "schema": "staging_fdl_consumption",
+      "table": ".*",
+      "privileges": ["SELECT", "INSERT", "DELETE", "UPDATE", "OWNERSHIP", "GRANT_SELECT"]
+    }
+  ],
+  "queries": [
+    {"group": "dbx-fdl-admin-staging", "allow": ["execute", "view", "kill"]}
+  ]
+}
