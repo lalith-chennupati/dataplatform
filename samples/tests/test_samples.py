@@ -86,3 +86,8 @@ def test_chat_auth_by_provider(monkeypatch, provider, header, suffix):
     assert aidp.chat("https://x/v1/", "m", [], api_key="k", provider=provider) == "hi"
     assert header in seen["headers"] and seen["url"].startswith("https://x/v1/chat/completions" + suffix)
     assert seen["body"]["model"] == "m"
+
+
+def test_users_mapping_to_same_sandbox_are_rejected():
+    with pytest.raises(SystemExit):
+        build_access.rules({"users": {"bob-x": {}, "bob_x": {}}})

@@ -46,6 +46,11 @@ def groups(cfg: dict) -> dict[str, list[str]]:
 
 def rules(cfg: dict) -> dict:
     users = sorted(cfg.get("users") or {})
+    seen: dict[str, str] = {}
+    for u in users:
+        if sandbox(u) in seen:
+            raise SystemExit(f"users {seen[sandbox(u)]} and {u} map to the same schema {sandbox(u)}")
+        seen[sandbox(u)] = u
     catalogs = [
         {"group": "aidp-break-glass", "catalog": ".*", "allow": "all"},
         {"group": ADMIN_GROUP, "catalog": "(iceberg|postgresql|llm|tpch|system)", "allow": "all"},

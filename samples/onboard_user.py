@@ -64,8 +64,10 @@ def add(a) -> None:
     if not re.fullmatch(r"[a-z][a-z0-9_-]{1,30}", a.user):
         raise SystemExit("user names are lower-case letters, digits, '-' or '_' (2-31 chars)")
     cfg = build_access.load()
-    cfg.setdefault("users", {})
-    cfg["users"] = cfg["users"] or {}
+    cfg["users"] = cfg.get("users") or {}
+    clash = [u for u in cfg["users"] if u != a.user and sandbox(u) == sandbox(a.user)]
+    if clash:
+        raise SystemExit(f"{a.user} would share iceberg.{sandbox(a.user)} with {clash[0]}; pick another name")
     cfg["users"][a.user] = {
         "display_name": a.display_name or a.user,
         "groups": a.groups or [],
