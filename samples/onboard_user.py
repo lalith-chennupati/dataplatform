@@ -157,7 +157,7 @@ def verify(a) -> int:
     others = [u for u in (build_access.load().get("users") or {}) if u != user]
     step("guard: CRM email masked", check=masked)
     step("guard: federated source is read-only", check=denied(
-        "INSERT INTO postgresql.crm.customers VALUES (0, 'x', 'NA', 'SMB', 'x@example.com')"))
+        "INSERT INTO postgresql.crm.customers SELECT * FROM postgresql.crm.customers WHERE false"))
     step("guard: other users' sandboxes denied",
          check=denied(f"SHOW TABLES FROM iceberg.{sandbox(others[0])}") if others else None,
          skip=None if others else "no other user")
