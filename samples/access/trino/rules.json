@@ -38,6 +38,12 @@
       "owner": true
     },
     {
+      "user": "dave",
+      "catalog": "iceberg",
+      "schema": "sandbox_dave",
+      "owner": true
+    },
+    {
       "owner": false
     }
   ],
@@ -60,6 +66,20 @@
       "group": "aidp-sample-admin",
       "catalog": ".*",
       "schema": ".*",
+      "table": ".*",
+      "privileges": [
+        "SELECT",
+        "INSERT",
+        "DELETE",
+        "UPDATE",
+        "OWNERSHIP",
+        "GRANT_SELECT"
+      ]
+    },
+    {
+      "user": "dave",
+      "catalog": "iceberg",
+      "schema": "sandbox_dave",
       "table": ".*",
       "privileges": [
         "SELECT",

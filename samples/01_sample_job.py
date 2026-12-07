@@ -9,11 +9,9 @@
 """
 import argparse
 import csv
-import datetime
-import decimal
 import pathlib
 
-from aidp import sandbox, sql
+from aidp import TrinoError, sandbox, sql
 
 CSV = pathlib.Path(__file__).resolve().parent / "data" / "orders_local.csv"
 BATCH = 100
@@ -27,20 +25,21 @@ def main() -> None:
     s = f"iceberg.{sandbox(a.user)}"
 
     rows = list(csv.DictReader(a.csv.open()))
-    for n, r in enumerate(rows, 2):
-        try:
-            int(r["order_id"]), int(r["customer_id"]), datetime.date.fromisoformat(r["order_date"])
-            decimal.Decimal(r["amount"])
-        except (KeyError, ValueError, decimal.InvalidOperation) as e:
-            raise SystemExit(f"{a.csv}:{n}: bad row ({e}); sandbox left unchanged")
-    sql(a.user, f"CREATE OR REPLACE TABLE {s}.local_orders (order_id bigint, customer_id integer, "
+    stage = f"{s}.local_orders_load"
+    sql(a.user, f"CREATE OR REPLACE TABLE {stage} (order_id bigint, customer_id integer, "
                 "order_date date, product varchar, amount decimal(12,2))")
-    for i in range(0, len(rows), BATCH):
-        values = ", ".join(
-            f"({int(r['order_id'])}, {int(r['customer_id'])}, DATE '{r['order_date']}', "
-            f"'{r['product'].replace(chr(39), chr(39) * 2)}', DECIMAL '{r['amount']}')"
-            for r in rows[i:i + BATCH])
-        sql(a.user, f"INSERT INTO {s}.local_orders VALUES {values}")
+    try:
+        for i in range(0, len(rows), BATCH):
+            values = ", ".join(
+                f"({int(r['order_id'])}, {int(r['customer_id'])}, DATE '{r['order_date']}', "
+                f"'{r['product'].replace(chr(39), chr(39) * 2)}', DECIMAL '{r['amount']}')"
+                for r in rows[i:i + BATCH])
+            sql(a.user, f"INSERT INTO {stage} VALUES {values}")
+        sql(a.user, f"CREATE OR REPLACE TABLE {s}.local_orders AS SELECT * FROM {stage}")
+    except (AttributeError, KeyError, ValueError, TrinoError) as e:
+        raise SystemExit(f"{a.csv}: load failed ({e}); {s}.local_orders left unchanged")
+    finally:
+        sql(a.user, f"DROP TABLE IF EXISTS {stage}")
     print(f"[local]     loaded {len(rows)} rows from {a.csv.name} into {s}.local_orders")
 
     sql(a.user, f"""CREATE OR REPLACE TABLE {s}.revenue_by_region AS

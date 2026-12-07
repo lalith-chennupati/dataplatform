@@ -5,4 +5,11 @@ groups:
   - admin
   aidp-sample-admin:
   - platform-admin
-users: {}
+users:
+  dave:
+    display_name: dave
+    groups: []
+    llm:
+      local: true
+      online: true
+    onboarded: '2026-12-07'
