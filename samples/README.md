@@ -87,6 +87,10 @@ Without AIDP data, the model gives a generic answer ("analyse recent sales data,
 
 Each LLM call appends one line to `~/.aidp/llm-audit.jsonl` (set `AIDP_AUDIT_LOG` to change the path). The line records user, target, model, endpoint, `with_aidp`, prompt size, redaction count and latency. The prompt text is not logged.
 
+### Trino endpoint
+
+The scripts call `TRINO_URL` (default `http://localhost:8080`) as `--user`. The SIM lab Trino has no authentication, so anyone who can reach the port can claim any user, including `admin`; keep it on a private network. For an authenticated AIDP Trino, set `TRINO_URL` to its HTTPS endpoint and `TRINO_PASSWORD` to that user's password (sent as HTTP basic auth).
+
 ### Online LLM providers
 
 | Provider | `ONLINE_LLM_URL` | `ONLINE_LLM_PROVIDER` | `ONLINE_LLM_MODEL` |

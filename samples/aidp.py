@@ -34,10 +34,12 @@ class TrinoError(RuntimeError):
 def sql(user: str, query: str) -> list[list]:
     """Run one statement on Trino as `user`, so the AIDP role rules and column masks apply."""
     headers = {"X-Trino-User": user}
-    r = requests.post(f"{TRINO_URL}/v1/statement", data=query.encode(), headers=headers, timeout=60).json()
+    auth = (user, os.environ["TRINO_PASSWORD"]) if os.environ.get("TRINO_PASSWORD") else None
+    r = requests.post(f"{TRINO_URL}/v1/statement", data=query.encode(), headers=headers, auth=auth,
+                      timeout=60).json()
     rows = r.get("data", [])
     while "nextUri" in r:
-        r = requests.get(r["nextUri"], headers=headers, timeout=300).json()
+        r = requests.get(r["nextUri"], headers=headers, auth=auth, timeout=300).json()
         rows += r.get("data", [])
     if "error" in r:
         raise TrinoError(r["error"]["message"])
