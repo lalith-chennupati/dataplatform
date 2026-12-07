@@ -10,6 +10,7 @@
 import argparse
 import csv
 import pathlib
+import uuid
 
 from aidp import TrinoError, sandbox, sql
 
@@ -25,8 +26,8 @@ def main() -> None:
     s = f"iceberg.{sandbox(a.user)}"
 
     rows = list(csv.DictReader(a.csv.open()))
-    stage = f"{s}.local_orders_load"
-    sql(a.user, f"CREATE OR REPLACE TABLE {stage} (order_id bigint, customer_id integer, "
+    stage = f"{s}.local_orders_load_{uuid.uuid4().hex[:8]}"
+    sql(a.user, f"CREATE TABLE {stage} (order_id bigint, customer_id integer, "
                 "order_date date, product varchar, amount decimal(12,2))")
     try:
         for i in range(0, len(rows), BATCH):
