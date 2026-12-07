@@ -9,6 +9,8 @@
 """
 import argparse
 import csv
+import datetime
+import decimal
 import pathlib
 
 from aidp import sandbox, sql
@@ -25,6 +27,12 @@ def main() -> None:
     s = f"iceberg.{sandbox(a.user)}"
 
     rows = list(csv.DictReader(a.csv.open()))
+    for n, r in enumerate(rows, 2):
+        try:
+            int(r["order_id"]), int(r["customer_id"]), datetime.date.fromisoformat(r["order_date"])
+            decimal.Decimal(r["amount"])
+        except (KeyError, ValueError, decimal.InvalidOperation) as e:
+            raise SystemExit(f"{a.csv}:{n}: bad row ({e}); sandbox left unchanged")
     sql(a.user, f"CREATE OR REPLACE TABLE {s}.local_orders (order_id bigint, customer_id integer, "
                 "order_date date, product varchar, amount decimal(12,2))")
     for i in range(0, len(rows), BATCH):
