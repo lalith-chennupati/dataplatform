@@ -1,0 +1,136 @@
+{
+  "catalogs": [
+    {
+      "group": "aidp-break-glass",
+      "catalog": ".*",
+      "allow": "all"
+    },
+    {
+      "group": "aidp-sample-admin",
+      "catalog": "(iceberg|postgresql|llm|tpch|system)",
+      "allow": "all"
+    },
+    {
+      "group": "aidp-sample-user",
+      "catalog": "iceberg",
+      "allow": "all"
+    },
+    {
+      "group": "aidp-sample-user",
+      "catalog": "(postgresql|llm|tpch)",
+      "allow": "read-only"
+    },
+    {
+      "allow": "none"
+    }
+  ],
+  "schemas": [
+    {
+      "group": "aidp-break-glass",
+      "catalog": ".*",
+      "schema": ".*",
+      "owner": true
+    },
+    {
+      "group": "aidp-sample-admin",
+      "catalog": ".*",
+      "schema": ".*",
+      "owner": true
+    },
+    {
+      "owner": false
+    }
+  ],
+  "tables": [
+    {
+      "group": "aidp-break-glass",
+      "catalog": ".*",
+      "schema": ".*",
+      "table": ".*",
+      "privileges": [
+        "SELECT",
+        "INSERT",
+        "DELETE",
+        "UPDATE",
+        "OWNERSHIP",
+        "GRANT_SELECT"
+      ]
+    },
+    {
+      "group": "aidp-sample-admin",
+      "catalog": ".*",
+      "schema": ".*",
+      "table": ".*",
+      "privileges": [
+        "SELECT",
+        "INSERT",
+        "DELETE",
+        "UPDATE",
+        "OWNERSHIP",
+        "GRANT_SELECT"
+      ]
+    },
+    {
+      "group": "aidp-sample-user",
+      "catalog": "postgresql",
+      "schema": "crm",
+      "table": "customers",
+      "privileges": [
+        "SELECT"
+      ],
+      "columns": [
+        {
+          "name": "email",
+          "mask": "regexp_replace(email, '^[^@]+', '***')"
+        }
+      ]
+    },
+    {
+      "group": "aidp-sample-user",
+      "catalog": "tpch",
+      "schema": ".*",
+      "table": ".*",
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    {
+      "privileges": []
+    }
+  ],
+  "functions": [
+    {
+      "catalog": "system",
+      "schema": "builtin",
+      "function": ".*",
+      "privileges": [
+        "EXECUTE",
+        "GRANT_EXECUTE"
+      ]
+    },
+    {
+      "group": "(aidp-break-glass|aidp-sample-admin|aidp-sample-user)",
+      "catalog": "llm",
+      "schema": "ai",
+      "function": ".*",
+      "privileges": [
+        "EXECUTE"
+      ]
+    }
+  ],
+  "queries": [
+    {
+      "group": "(aidp-break-glass|aidp-sample-admin)",
+      "allow": [
+        "execute",
+        "kill",
+        "view"
+      ]
+    },
+    {
+      "allow": [
+        "execute"
+      ]
+    }
+  ]
+}

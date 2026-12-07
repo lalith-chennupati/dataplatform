@@ -1,0 +1,8 @@
+# AIDP sample users. Managed by samples/onboard_user.py; build_access.py turns it into Trino rules + groups.
+# groups stand in for AD / Keycloak groups. llm = per-user model entitlements checked by 02/03.
+groups:
+  aidp-break-glass:
+  - admin
+  aidp-sample-admin:
+  - platform-admin
+users: {}
