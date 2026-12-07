@@ -94,7 +94,7 @@ def remove(a) -> None:
     if a.drop_data:
         s = sandbox(a.user)
         for (t,) in sql(ADMIN, f"SHOW TABLES FROM iceberg.{s}"):
-            sql(ADMIN, f"DROP TABLE iceberg.{s}.{t}")
+            sql(ADMIN, 'DROP TABLE iceberg.{}."{}"'.format(s, t.replace('"', '""')))
         sql(ADMIN, f"DROP SCHEMA IF EXISTS iceberg.{s}")
         print(f"dropped iceberg.{s}")
     del cfg["users"][a.user]
