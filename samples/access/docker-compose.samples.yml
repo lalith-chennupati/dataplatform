@@ -1,0 +1,11 @@
+# Overlay: lab Trino enforces the sample roles (samples/access/build_access.py output).
+# Run from labs/env:
+#   docker compose -f docker-compose.yml -f ../../samples/access/docker-compose.samples.yml --profile core up -d --force-recreate trino
+# The directory is mounted (not single files) so onboard_user.py's rewrites are picked up; Trino reloads
+# rules.json and group.txt every 10s, so onboarding needs no restart.
+services:
+  trino:
+    volumes:
+      - ../../samples/access/trino:/etc/trino/samples:ro
+      - ../../samples/access/trino/access-control.properties:/etc/trino/access-control.properties:ro
+      - ../../samples/access/trino/group-provider.properties:/etc/trino/group-provider.properties:ro
