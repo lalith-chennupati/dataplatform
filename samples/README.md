@@ -89,7 +89,7 @@ Each LLM call appends one line to `~/.aidp/llm-audit.jsonl` (set `AIDP_AUDIT_LOG
 
 ### Trino endpoint
 
-The scripts call `TRINO_URL` (default `http://localhost:8080`) as `--user`. The SIM lab Trino has no authentication, so anyone who can reach the port can claim any user, including `admin`; keep it on a private network. For an authenticated AIDP Trino, set `TRINO_URL` to its HTTPS endpoint and `TRINO_PASSWORD` to that user's password (sent as HTTP basic auth).
+The scripts call `TRINO_URL` (default `http://localhost:8080`) as `--user`. The SIM lab Trino has no authentication, so anyone who can reach the port can claim any user, including `admin`; keep it on a private network. For an authenticated AIDP Trino, set `TRINO_URL` to its HTTPS endpoint and `TRINO_PASSWORD` to the user's password (sent as HTTP basic auth, HTTPS only). When users have different passwords, set `TRINO_PASSWORD_<USER>` per user, e.g. `TRINO_PASSWORD_ADMIN` for the onboarding admin and `TRINO_PASSWORD_BOB` for `bob`.
 
 ### Online LLM providers
 

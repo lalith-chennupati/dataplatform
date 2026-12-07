@@ -91,3 +91,14 @@ def test_chat_auth_by_provider(monkeypatch, provider, header, suffix):
 def test_users_mapping_to_same_sandbox_are_rejected():
     with pytest.raises(SystemExit):
         build_access.rules({"users": {"bob-x": {}, "bob_x": {}}})
+
+
+def test_trino_auth_per_user_and_https_only(monkeypatch):
+    monkeypatch.setenv("TRINO_PASSWORD", "shared")
+    monkeypatch.setenv("TRINO_PASSWORD_ADMIN", "adminpw")
+    monkeypatch.setattr(aidp, "TRINO_URL", "https://trino.example")
+    assert aidp._trino_auth("admin") == ("admin", "adminpw")
+    assert aidp._trino_auth("bob-x") == ("bob-x", "shared")
+    monkeypatch.setattr(aidp, "TRINO_URL", "http://trino.example")
+    with pytest.raises(SystemExit):
+        aidp._trino_auth("bob")

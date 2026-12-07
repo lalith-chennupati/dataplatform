@@ -1,3 +1,2 @@
 aidp-break-glass:admin
 aidp-sample-admin:platform-admin
-aidp-sample-user:dave

@@ -31,14 +31,26 @@ class TrinoError(RuntimeError):
     pass
 
 
+def _trino_auth(user: str) -> tuple[str, str] | None:
+    """Basic auth from TRINO_PASSWORD_<USER> (e.g. TRINO_PASSWORD_ADMIN), else TRINO_PASSWORD. HTTPS only."""
+    pw = os.environ.get("TRINO_PASSWORD_" + re.sub(r"[^A-Z0-9]", "_", user.upper())) or os.environ.get("TRINO_PASSWORD")
+    if not pw:
+        return None
+    if not TRINO_URL.lower().startswith("https://"):
+        raise SystemExit("refusing to send a Trino password over plain HTTP; set TRINO_URL to an https:// endpoint")
+    return user, pw
+
+
 def sql(user: str, query: str) -> list[list]:
     """Run one statement on Trino as `user`, so the AIDP role rules and column masks apply."""
     headers = {"X-Trino-User": user}
-    auth = (user, os.environ["TRINO_PASSWORD"]) if os.environ.get("TRINO_PASSWORD") else None
+    auth = _trino_auth(user)
     r = requests.post(f"{TRINO_URL}/v1/statement", data=query.encode(), headers=headers, auth=auth,
                       timeout=60).json()
     rows = r.get("data", [])
     while "nextUri" in r:
+        if auth and not r["nextUri"].lower().startswith("https://"):
+            raise SystemExit(f"Trino returned a non-HTTPS nextUri; not sending the password to {r['nextUri']}")
         r = requests.get(r["nextUri"], headers=headers, auth=auth, timeout=300).json()
         rows += r.get("data", [])
     if "error" in r:
