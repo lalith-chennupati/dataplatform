@@ -147,7 +147,7 @@ def test_remote_plan_only_reads_and_apply_posts_missing_resources(monkeypatch, c
             return self.payload
 
     def request(session, method, address, *, timeout, allow_redirects, json=None):
-        assert session.headers["Authorization"] == "Bearer demo-token"
+        assert session.prepare_request(requests.Request(method, address)).headers["Authorization"] == "Bearer demo-token"
         assert not allow_redirects
         if method == "GET":
             reads.append(address)
@@ -169,6 +169,20 @@ def test_remote_plan_only_reads_and_apply_posts_missing_resources(monkeypatch, c
     assert len(posts) == len(resources) - 1
     assert main(["apply", *flags]) == 0
     assert "Created 0 resources" in capsys.readouterr().out
+
+
+def test_rest_bearer_token_takes_precedence_over_netrc(tmp_path, monkeypatch):
+    base = "https://stage.example.test"
+    netrc = tmp_path / "netrc"
+    netrc.write_text("machine stage.example.test login netrc-user password netrc-password\n", encoding="utf-8")
+    netrc.chmod(0o600)
+    monkeypatch.setenv("NETRC", str(netrc))
+    request = requests.Request("GET", base)
+    with requests.Session() as session:
+        assert session.prepare_request(request).headers["Authorization"].startswith("Basic ")
+
+    client = RestClient(base, "demo-token", read_yaml(ROUTES))
+    assert client.session.prepare_request(request).headers["Authorization"] == "Bearer demo-token"
 
 
 def test_rest_errors_do_not_look_like_missing_resources(monkeypatch, spec):

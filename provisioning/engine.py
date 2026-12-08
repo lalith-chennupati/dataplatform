@@ -29,6 +29,15 @@ class MemoryClient:
         return True
 
 
+class _BearerAuth(requests.auth.AuthBase):
+    def __init__(self, token):
+        self.token = token
+
+    def __call__(self, request):
+        request.headers["Authorization"] = f"Bearer {self.token}"
+        return request
+
+
 class RestClient:
     """Assumed adapter contract, not a verified Dell AIDP 1.7 API."""
 
@@ -57,7 +66,8 @@ class RestClient:
         self.base_url = base_url.rstrip("/")
         self.routes = routes
         self.session = requests.Session()
-        self.session.headers.update({"Authorization": f"Bearer {token}", "Accept": "application/json"})
+        self.session.auth = _BearerAuth(token)
+        self.session.headers["Accept"] = "application/json"
 
     def _request(self, method, operation, resource, **kwargs):
         path = self.routes[resource.kind][operation].format(
