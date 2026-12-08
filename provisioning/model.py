@@ -89,12 +89,18 @@ class Resource:
         return {"id": self.id, **self.attributes}
 
 
-def compile_domain(spec, env):
+def load_domain(path: Path, env):
+    return compile_domain(read_yaml(path), env, expected_domain=path.stem)
+
+
+def compile_domain(spec, env, *, expected_domain=None):
     reference(env, ENVIRONMENTS, "environment")
     fields(spec, "spec", "domain", "environments", "products", "object_stores", "resource_pools", "roles", "spark_jobs")
     domain, metadata = next(iter(named(spec["domain"], "domain", "name", "owner", "steward", "team")))
     if len(spec["domain"]) != 1:
         raise ProvisioningError("A spec must declare exactly one domain")
+    if expected_domain is not None and domain != expected_domain:
+        raise ProvisioningError(f"Domain key {domain!r} must match the spec filename stem {expected_domain!r}")
     for key, value in metadata.items():
         nonempty(value, f"domain.{key}")
     fields(spec["environments"], "environments", *ENVIRONMENTS)

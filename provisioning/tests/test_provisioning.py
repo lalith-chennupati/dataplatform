@@ -102,6 +102,17 @@ def test_duplicate_yaml_keys_are_rejected(tmp_path):
         read_yaml(spec)
 
 
+@pytest.mark.parametrize("command", ["validate", "plan", "apply"])
+def test_cli_rejects_copied_spec_with_wrong_domain_key(tmp_path, capsys, command):
+    copied = tmp_path / "newdomain.yaml"
+    copied.write_bytes(IA.read_bytes())
+    flags = ["--spec", str(copied), "--env", "stage"]
+    if command == "apply":
+        flags.extend(["--remote", "--routes", str(tmp_path / "missing-routes.yaml")])
+    assert main([command, *flags]) == 1
+    assert "Domain key 'ia' must match the spec filename stem 'newdomain'" in capsys.readouterr().err
+
+
 def test_cli_defaults_to_offline_plan(monkeypatch, capsys):
     def no_request(*args, **kwargs):
         pytest.fail("offline plan attempted an HTTP request")

@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from .engine import MemoryClient, RestClient, apply, plan
-from .model import ENVIRONMENTS, ProvisioningError, compile_domain, read_yaml
+from .model import ENVIRONMENTS, ProvisioningError, load_domain, read_yaml
 
 
 def main(argv=None):
@@ -23,7 +23,7 @@ def main(argv=None):
         parser.error("--remote and --routes must be used together, and only for plan or apply")
 
     try:
-        resources = compile_domain(read_yaml(args.spec), args.env)
+        resources = load_domain(args.spec, args.env)
         if args.command == "validate":
             print(f"Valid spec: {resources[0].id} ({len(resources)} resources)")
             return 0
