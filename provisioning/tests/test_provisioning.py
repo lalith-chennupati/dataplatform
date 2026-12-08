@@ -1,0 +1,171 @@
+from pathlib import Path
+from urllib.parse import quote
+
+import pytest
+import requests
+
+from provisioning.__main__ import main
+from provisioning.engine import MemoryClient, RestClient, apply, plan
+from provisioning.model import ProvisioningError, compile_domain, read_yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+IA = ROOT / "domains/ia.yaml"
+BA = ROOT / "domains/ba.yaml"
+ROUTES = ROOT / "routes.example.yaml"
+
+
+@pytest.fixture
+def spec():
+    return read_yaml(IA)
+
+
+def test_dependency_order_and_ownership(spec):
+    resources = compile_domain(spec, "stage")
+    assert [item.kind for item in resources] == [
+        "domain", "product", "catalog", "schema", "schema", "schema",
+        "object_store", "resource_pool", "role", "role", "grant", "grant",
+        "grant", "grant", "grant", "spark_job",
+    ]
+    domain, product, catalog, schema = resources[:4]
+    assert product.payload["domain_id"] == domain.id
+    assert product.payload["product_key"] == "ia.insights"
+    assert catalog.payload["product_id"] == product.id
+    assert schema.payload["catalog_id"] == catalog.id
+    assert schema.payload["name"] == "stage_ia_raw"
+    job = resources[-1]
+    assert job.payload["object_store_id"] == "aidp-stage-ia-artifacts"
+    assert job.payload["resource_pool_id"] == "stage-ia-batch"
+    assert job.payload["role_id"] == "aidp-stage-ia-runner"
+    assert job.payload["application"] == "s3://aidp-stage-ia-artifacts/jobs/insights.py"
+
+
+def test_stage_and_prod_are_isolated_for_both_domains(spec):
+    ba = read_yaml(BA)
+    groups = [compile_domain(domain, env) for domain in (spec, ba) for env in ("stage", "prod")]
+    keys = [resource.key for resources in groups for resource in resources]
+    assert len(keys) == len(set(keys))
+    assert [
+        next(resource.payload["max_cores"] for resource in resources if resource.kind == "resource_pool")
+        for resources in groups
+    ] == [4, 16, 8, 32]
+
+
+def test_apply_is_create_only_idempotent_and_refuses_drift(spec):
+    resources = compile_domain(spec, "stage")
+    client = MemoryClient()
+    assert apply(plan(resources, client), client) == len(resources)
+    assert list(client.resources) == [resource.key for resource in resources]
+    assert {change.action for change in plan(resources, client)} == {"unchanged"}
+    assert apply(plan(resources, client), client) == 0
+
+    del client.resources[resources[0].key]
+    client.resources[resources[1].key]["name"] = "A different name"
+    changes = plan(resources, client)
+    assert changes[0].action == "create"
+    assert changes[1].action == "conflict"
+    assert changes[1].differing_fields == ("name",)
+    with pytest.raises(ProvisioningError, match="no changes were made"):
+        apply(changes, client)
+    assert resources[0].key not in client.resources
+
+
+def test_concurrent_create_must_match_desired_state(spec):
+    resource, *_ = compile_domain(spec, "stage")
+    client = MemoryClient()
+    changes = plan([resource], client)
+    client.create(resource)
+    assert apply(changes, client) == 0
+    client.resources[resource.key]["name"] = "Different name"
+    with pytest.raises(ProvisioningError, match="Concurrent create did not match"):
+        apply(changes, client)
+
+
+@pytest.mark.parametrize(("change", "message"), [
+    (lambda spec: spec["environments"].pop("prod"), "environments must contain exactly"),
+    (lambda spec: spec["environments"]["prod"]["pool_quotas"]["batch"].update(max_cores=0), "positive integer"),
+    (lambda spec: spec["spark_jobs"]["insights"].update(pool="missing"), "spark_job.pool"),
+    (lambda spec: spec["spark_jobs"]["insights"].update(role="reader"), "Spark job role needs"),
+    (lambda spec: spec["spark_jobs"]["insights"].update(application_key="../outside"), "relative object key"),
+    (lambda spec: spec["roles"]["reader"]["permissions"][0].update(target="anotherdomain"), "permission.target"),
+    (lambda spec: spec["roles"]["reader"]["permissions"][0].update(action="admin"), "permission.action"),
+])
+def test_invalid_domains_are_rejected(spec, change, message):
+    change(spec)
+    with pytest.raises(ProvisioningError, match=message):
+        compile_domain(spec, "stage")
+
+
+def test_duplicate_yaml_keys_are_rejected(tmp_path):
+    spec = tmp_path / "duplicate.yaml"
+    spec.write_text("domain: first\ndomain: second\n", encoding="utf-8")
+    with pytest.raises(ProvisioningError, match="must be unique"):
+        read_yaml(spec)
+
+
+def test_cli_defaults_to_offline_plan(monkeypatch, capsys):
+    def no_request(*args, **kwargs):
+        pytest.fail("offline plan attempted an HTTP request")
+
+    monkeypatch.setattr(requests.Session, "request", no_request)
+    assert main(["--spec", str(IA), "--env", "stage"]) == 0
+    out = capsys.readouterr().out
+    assert "stage offline plan:" in out and "stage-ia-insights" in out
+    with pytest.raises(SystemExit) as exc:
+        main(["apply", "--spec", str(IA), "--env", "stage"])
+    assert exc.value.code == 2
+
+
+def test_remote_plan_only_reads_and_apply_posts_missing_resources(monkeypatch, capsys):
+    resources = compile_domain(read_yaml(IA), "stage")
+    routes = read_yaml(ROUTES)
+    base = "https://stage.example.test"
+
+    def url(resource, action):
+        return base + routes[resource.kind][action].format(id=quote(resource.id, safe=""), environment="stage")
+
+    stored = {url(resources[0], "get"): resources[0].payload}
+    posts = []
+    reads = []
+
+    class Response:
+        def __init__(self, status, payload=None):
+            self.status_code = status
+            self.payload = payload
+
+        def json(self):
+            return self.payload
+
+    def request(session, method, address, *, timeout, allow_redirects, json=None):
+        assert session.headers["Authorization"] == "Bearer demo-token"
+        assert not allow_redirects
+        if method == "GET":
+            reads.append(address)
+            return Response(200, stored[address]) if address in stored else Response(404)
+        expected = resources[len(posts) + 1]
+        assert method == "POST" and address == url(expected, "create") and json == expected.payload
+        stored[url(expected, "get")] = json
+        posts.append(address)
+        return Response(201)
+
+    monkeypatch.setenv("AIDP_URL", base)
+    monkeypatch.setenv("AIDP_TOKEN", "demo-token")
+    monkeypatch.setattr(requests.Session, "request", request)
+    flags = ["--spec", str(IA), "--env", "stage", "--remote", "--routes", str(ROUTES)]
+    assert main(["plan", *flags]) == 0
+    assert reads == [url(resource, "get") for resource in resources]
+    assert not posts
+    assert main(["apply", *flags]) == 0
+    assert len(posts) == len(resources) - 1
+    assert main(["apply", *flags]) == 0
+    assert "Created 0 resources" in capsys.readouterr().out
+
+
+def test_rest_errors_do_not_look_like_missing_resources(monkeypatch, spec):
+    client = RestClient("https://stage.example.test", "demo-token", read_yaml(ROUTES))
+
+    def unauthorized(*args, **kwargs):
+        return type("Response", (), {"status_code": 401})()
+
+    monkeypatch.setattr(requests.Session, "request", unauthorized)
+    with pytest.raises(ProvisioningError, match="GET domain stage-ia: HTTP 401"):
+        plan(compile_domain(spec, "stage"), client)

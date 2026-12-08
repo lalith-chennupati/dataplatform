@@ -1,0 +1,28 @@
+# Illustrative adapter paths only. These are NOT Dell AIDP 1.7 API routes.
+domain:
+  get: /adapter/{environment}/domains/{id}
+  create: /adapter/{environment}/domains
+product:
+  get: /adapter/{environment}/products/{id}
+  create: /adapter/{environment}/products
+catalog:
+  get: /adapter/{environment}/catalogs/{id}
+  create: /adapter/{environment}/catalogs
+schema:
+  get: /adapter/{environment}/schemas/{id}
+  create: /adapter/{environment}/schemas
+object_store:
+  get: /adapter/{environment}/object-stores/{id}
+  create: /adapter/{environment}/object-stores
+resource_pool:
+  get: /adapter/{environment}/resource-pools/{id}
+  create: /adapter/{environment}/resource-pools
+role:
+  get: /adapter/{environment}/roles/{id}
+  create: /adapter/{environment}/roles
+grant:
+  get: /adapter/{environment}/grants/{id}
+  create: /adapter/{environment}/grants
+spark_job:
+  get: /adapter/{environment}/spark-jobs/{id}
+  create: /adapter/{environment}/spark-jobs

@@ -1,0 +1,39 @@
+domain:
+  ba:
+    name: BA
+    owner: BA business owner
+    steward: BA data steward
+    team: ba-data
+environments:
+  stage:
+    pool_quotas:
+      analytics: {max_cores: 8, max_memory_gib: 32}
+  prod:
+    pool_quotas:
+      analytics: {max_cores: 32, max_memory_gib: 128}
+products:
+  reporting:
+    name: BA reporting
+    classification: Internal
+    catalogs:
+      warehouse: {layers: [raw, curated, consumption]}
+object_stores:
+  artifacts: {versioning: true}
+resource_pools:
+  analytics: {name: BA analytics}
+roles:
+  reader:
+    permissions:
+      - {kind: product, target: reporting, action: read}
+      - {kind: catalog, target: reporting.warehouse, action: read}
+  runner:
+    permissions:
+      - {kind: object_store, target: artifacts, action: read}
+      - {kind: resource_pool, target: analytics, action: use}
+      - {kind: catalog, target: reporting.warehouse, action: write}
+spark_jobs:
+  refresh:
+    object_store: artifacts
+    pool: analytics
+    role: runner
+    application_key: jobs/refresh.py
