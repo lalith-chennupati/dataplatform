@@ -81,6 +81,18 @@ def positive(value, label):
     return value
 
 
+def boolean(value, label):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        word = value.casefold()
+        if word in ("yes", "on"):
+            return True
+        if word in ("no", "off"):
+            return False
+    raise ProvisioningError(f"{label} must be boolean")
+
+
 def reference(value, choices, label):
     if not isinstance(value, str) or value not in choices:
         raise ProvisioningError(f"{label} references an unknown or unsupported value")
@@ -161,10 +173,9 @@ def compile_domain(spec, env, *, expected_domain=None):
                 add("schema", f"{catalog_id}.{schema}", catalog_id=catalog_id, name=schema)
 
     for store, item in named(spec["object_stores"], "object_stores", "versioning"):
-        if type(item["versioning"]) is not bool:
-            raise ProvisioningError("object_store.versioning must be boolean")
+        versioning = boolean(item["versioning"], "object_store.versioning")
         bucket = f"aidp-{env}-{domain}-{store}"
-        targets["object_store"][store] = add("object_store", bucket, bucket=bucket, versioning=item["versioning"])
+        targets["object_store"][store] = add("object_store", bucket, bucket=bucket, versioning=versioning)
 
     for pool, item in named(spec["resource_pools"], "resource_pools", "name"):
         targets["resource_pool"][pool] = add("resource_pool", f"{domain_id}-{pool}",

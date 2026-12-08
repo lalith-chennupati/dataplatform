@@ -88,6 +88,7 @@ def test_concurrent_create_must_match_desired_state(spec):
     (lambda spec: spec["spark_jobs"]["insights"].update(application_key="../outside"), "relative object key"),
     (lambda spec: spec["roles"]["reader"]["permissions"][0].update(target="anotherdomain"), "permission.target"),
     (lambda spec: spec["roles"]["reader"]["permissions"][0].update(action="admin"), "permission.action"),
+    (lambda spec: spec["object_stores"]["artifacts"].update(versioning="maybe"), "object_store.versioning must be boolean"),
 ])
 def test_invalid_domains_are_rejected(spec, change, message):
     change(spec)
@@ -102,7 +103,9 @@ def test_duplicate_yaml_keys_are_rejected(tmp_path):
         read_yaml(spec)
 
 
-@pytest.mark.parametrize(("literal", "versioning"), [("true", True), ("false", False)])
+@pytest.mark.parametrize(("literal", "versioning"), [
+    ("true", True), ("false", False), ("yEs", True), ("nO", False), ("oN", True), ("OfF", False),
+])
 def test_yaml_boolean_aliases_are_plain_domain_names_and_refs(tmp_path, literal, versioning):
     spec = tmp_path / "yes.yaml"
     source = (IA.read_text(encoding="utf-8").replace("  ia:", "  yes:")
