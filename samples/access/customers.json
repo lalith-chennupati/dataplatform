@@ -1,0 +1,12 @@
+{
+  "customer-a": {
+    "ad_group": "aidp-demo-customer-a",
+    "sim_user": "demo-alice",
+    "fact": "The synthetic demo support window is Monday–Friday, 09:00–17:00 UTC."
+  },
+  "customer-b": {
+    "ad_group": "aidp-demo-customer-b",
+    "sim_user": "demo-bob",
+    "fact": "The synthetic demo support window is every day, 12:00–20:00 UTC."
+  }
+}

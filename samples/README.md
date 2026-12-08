@@ -12,6 +12,8 @@ Starter workloads for a new AIDP user. They run on the SIM lab stack in [labs/en
 
 Shared code: [`aidp.py`](aidp.py) (Trino as user, AIDP context, OpenAI-compatible chat client, redaction, audit log) and [`llm_cli.py`](llm_cli.py) (CLI for items 2 and 3).
 
+For a two-customer demo using AD groups, see [Customer provisioning and model demos](customer-demo.md). It uses the same two model scripts with `--customer-demo`.
+
 ## 1. Start the platform (once, as platform admin)
 
 ```bash
