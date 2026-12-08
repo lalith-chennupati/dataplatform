@@ -1,0 +1,39 @@
+domain:
+  ia:
+    name: IA
+    owner: IA business owner
+    steward: IA data steward
+    team: ia-data
+environments:
+  stage:
+    pool_quotas:
+      batch: {max_cores: 4, max_memory_gib: 16}
+  prod:
+    pool_quotas:
+      batch: {max_cores: 16, max_memory_gib: 64}
+products:
+  insights:
+    name: IA insights
+    classification: Internal
+    catalogs:
+      lakehouse: {layers: [raw, curated, consumption]}
+object_stores:
+  artifacts: {versioning: true}
+resource_pools:
+  batch: {name: IA batch}
+roles:
+  reader:
+    permissions:
+      - {kind: product, target: insights, action: read}
+      - {kind: catalog, target: insights.lakehouse, action: read}
+  runner:
+    permissions:
+      - {kind: object_store, target: artifacts, action: read}
+      - {kind: resource_pool, target: batch, action: use}
+      - {kind: catalog, target: insights.lakehouse, action: write}
+spark_jobs:
+  insights:
+    object_store: artifacts
+    pool: batch
+    role: runner
+    application_key: jobs/insights.py

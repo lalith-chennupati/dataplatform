@@ -1,0 +1,71 @@
+# Reference workflow: copy to .github/workflows/aidp-domain-provisioning.yml.
+name: aidp-domain-provisioning
+
+on:
+  pull_request:
+    paths: ["provisioning/**"]
+  workflow_dispatch:
+    inputs:
+      domain:
+        description: Domain spec filename without .yaml (for example ia or ba)
+        required: true
+        type: string
+
+concurrency:
+  group: aidp-domain-provisioning-${{ inputs.domain || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r provisioning/requirements.txt pytest
+      - run: python -m pytest provisioning/tests -q
+      - run: |
+          for spec in provisioning/domains/*.yaml; do
+            python -m provisioning validate --spec "$spec" --env stage
+            python -m provisioning validate --spec "$spec" --env prod
+          done
+      - if: github.event_name == 'workflow_dispatch'
+        env:
+          DOMAIN: ${{ inputs.domain }}
+        run: |
+          [[ "$DOMAIN" =~ ^[a-z][a-z0-9]{0,19}$ ]]
+          python -m provisioning plan --spec "provisioning/domains/$DOMAIN.yaml" --env stage
+          python -m provisioning plan --spec "provisioning/domains/$DOMAIN.yaml" --env prod
+
+  stage:
+    needs: validate
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, aidp-stage]
+    environment: stage
+    env:
+      DOMAIN: ${{ inputs.domain }}
+      AIDP_URL: ${{ vars.AIDP_URL }}
+      AIDP_TOKEN: ${{ secrets.AIDP_TOKEN }}
+      AIDP_ROUTES_FILE: ${{ vars.AIDP_ROUTES_FILE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r provisioning/requirements.txt
+      - run: python -m provisioning apply --spec "provisioning/domains/$DOMAIN.yaml" --env stage --remote --routes "$AIDP_ROUTES_FILE"
+
+  prod:
+    needs: stage
+    runs-on: [self-hosted, aidp-prod]
+    environment: prod
+    env:
+      DOMAIN: ${{ inputs.domain }}
+      AIDP_URL: ${{ vars.AIDP_URL }}
+      AIDP_TOKEN: ${{ secrets.AIDP_TOKEN }}
+      AIDP_ROUTES_FILE: ${{ vars.AIDP_ROUTES_FILE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r provisioning/requirements.txt
+      - run: python -m provisioning apply --spec "provisioning/domains/$DOMAIN.yaml" --env prod --remote --routes "$AIDP_ROUTES_FILE"
