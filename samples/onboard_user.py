@@ -64,8 +64,10 @@ def add(a) -> None:
     if not re.fullmatch(r"[a-z][a-z0-9_-]{1,30}", a.user):
         raise SystemExit("user names are lower-case letters, digits, '-' or '_' (2-31 chars)")
     cfg = build_access.load()
-    cfg.setdefault("users", {})
-    cfg["users"] = cfg["users"] or {}
+    cfg["users"] = cfg.get("users") or {}
+    clash = [u for u in cfg["users"] if u != a.user and sandbox(u) == sandbox(a.user)]
+    if clash:
+        raise SystemExit(f"{a.user} would share iceberg.{sandbox(a.user)} with {clash[0]}; pick another name")
     cfg["users"][a.user] = {
         "display_name": a.display_name or a.user,
         "groups": a.groups or [],
@@ -92,7 +94,7 @@ def remove(a) -> None:
     if a.drop_data:
         s = sandbox(a.user)
         for (t,) in sql(ADMIN, f"SHOW TABLES FROM iceberg.{s}"):
-            sql(ADMIN, f"DROP TABLE iceberg.{s}.{t}")
+            sql(ADMIN, 'DROP TABLE iceberg.{}."{}"'.format(s, t.replace('"', '""')))
         sql(ADMIN, f"DROP SCHEMA IF EXISTS iceberg.{s}")
         print(f"dropped iceberg.{s}")
     del cfg["users"][a.user]
@@ -155,7 +157,7 @@ def verify(a) -> int:
     others = [u for u in (build_access.load().get("users") or {}) if u != user]
     step("guard: CRM email masked", check=masked)
     step("guard: federated source is read-only", check=denied(
-        "INSERT INTO postgresql.crm.customers VALUES (0, 'x', 'NA', 'SMB', 'x@example.com')"))
+        "INSERT INTO postgresql.crm.customers SELECT * FROM postgresql.crm.customers WHERE false"))
     step("guard: other users' sandboxes denied",
          check=denied(f"SHOW TABLES FROM iceberg.{sandbox(others[0])}") if others else None,
          skip=None if others else "no other user")
