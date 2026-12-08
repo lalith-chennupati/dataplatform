@@ -5,9 +5,25 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from customers import DOC_ID, Customer, endpoint, load_customers, required_env
+
+LAB_ENV = Path(__file__).resolve().parents[1] / "labs" / "env" / ".env"
+
+
+def sim_s3_credentials() -> dict[str, str]:
+    dotenv = {}
+    if LAB_ENV.is_file():
+        for line in LAB_ENV.read_text().splitlines():
+            key, _, value = line.partition("=")
+            if key.strip() in {"S3_ACCESS_KEY", "S3_SECRET_KEY"}:
+                dotenv[key.strip()] = value.strip()
+    return {
+        "aws_access_key_id": os.environ.get("S3_ACCESS_KEY", dotenv.get("S3_ACCESS_KEY", "labadmin")),
+        "aws_secret_access_key": os.environ.get("S3_SECRET_KEY", dotenv.get("S3_SECRET_KEY", "labadmin-secret")),
+    }
 
 
 def sql_string(value: str) -> str:
@@ -96,8 +112,7 @@ def apply_data(customers: list[Customer], sim: bool) -> None:
     es_key = None if sim else required_env("AIDP_ES_ADMIN_API_KEY")
     s3 = boto3.client("s3", endpoint_url=s3_url, region_name=os.environ.get("S3_REGION", "us-east-1"),
                       config=Config(s3={"addressing_style": "path"}),
-                      **({"aws_access_key_id": "labadmin",
-                          "aws_secret_access_key": "labadmin-secret"} if sim else {}))
+                      **(sim_s3_credentials() if sim else {}))
     with trino.dbapi.connect(host=trino_url.hostname, port=trino_url.port or (443 if trino_url.scheme == "https" else 80),
                             http_scheme=trino_url.scheme, user=user, catalog="iceberg", auth=trino_auth) as con:
         with Elasticsearch(es_url, api_key=es_key) as es:

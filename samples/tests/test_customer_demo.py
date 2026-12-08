@@ -18,6 +18,31 @@ from customers import DOC_ID, load_customers  # noqa: E402
 CUSTOMERS = load_customers()
 
 
+@pytest.mark.parametrize("source", ["environment", "dotenv", "defaults"])
+def test_sim_s3_client_uses_configured_lab_credentials(monkeypatch, tmp_path, source):
+    dotenv = tmp_path / ".env"
+    monkeypatch.setattr(provision_customers, "LAB_ENV", dotenv)
+    monkeypatch.delenv("S3_ACCESS_KEY", raising=False)
+    monkeypatch.delenv("S3_SECRET_KEY", raising=False)
+    if source != "defaults":
+        dotenv.write_text("# SIM credentials\nS3_ACCESS_KEY=file-key\nS3_SECRET_KEY=file=secret\n")
+    if source == "environment":
+        monkeypatch.setenv("S3_ACCESS_KEY", "env-key")
+        monkeypatch.setenv("S3_SECRET_KEY", "env-secret")
+    s3 = MagicMock()
+    monkeypatch.setattr("boto3.client", s3)
+    monkeypatch.setattr("trino.dbapi.connect", MagicMock())
+    monkeypatch.setattr("elasticsearch.Elasticsearch", MagicMock())
+    provision_customers.apply_data([], sim=True)
+    key, secret = {
+        "environment": ("env-key", "env-secret"),
+        "dotenv": ("file-key", "file=secret"),
+        "defaults": ("labadmin", "labadmin-secret"),
+    }[source]
+    assert s3.call_args.kwargs["aws_access_key_id"] == key
+    assert s3.call_args.kwargs["aws_secret_access_key"] == secret
+
+
 def test_dry_run_emits_isolated_resources_without_applying(monkeypatch, capsys):
     apply = MagicMock()
     monkeypatch.setattr(provision_customers, "apply_data", apply)

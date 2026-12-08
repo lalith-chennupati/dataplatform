@@ -64,7 +64,7 @@ docker compose --project-directory labs/env exec ollama ollama pull qwen2.5:3b
 ~/.venvs/aif/bin/python samples/03_online_llm.py --customer-demo --sim --user demo-bob
 ```
 
-Set the external API key before running the last line. For a rehearsal without external traffic, use the same Ollama endpoint as an OpenAI-compatible stand-in by setting `ONLINE_LLM_URL=http://localhost:11434/v1`, `ONLINE_LLM_MODEL=qwen2.5:3b`, and a dummy `ONLINE_LLM_API_KEY` for that invocation. SIM uses local user-to-group fixtures and unsecured engine endpoints. It tests the app routing, **not** AD sign-in or engine-level RBAC; never use `--sim` on a shared AIDP endpoint.
+SIM provisioning reads `S3_ACCESS_KEY` and `S3_SECRET_KEY` from the process environment first, then `labs/env/.env`, then the lab defaults. Set the external API key before running the last line. For a rehearsal without external traffic, use the same Ollama endpoint as an OpenAI-compatible stand-in by setting `ONLINE_LLM_URL=http://localhost:11434/v1`, `ONLINE_LLM_MODEL=qwen2.5:3b`, and a dummy `ONLINE_LLM_API_KEY` for that invocation. SIM uses local user-to-group fixtures and unsecured engine endpoints. It tests the app routing, **not** AD sign-in or engine-level RBAC; never use `--sim` on a shared AIDP endpoint.
 
 ```bash
 ~/.venvs/aif/bin/python -m pytest samples/tests -q
