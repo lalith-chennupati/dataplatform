@@ -22,7 +22,15 @@ class ProvisioningError(ValueError):
     pass
 
 
+_BOOL_TAG = "tag:yaml.org,2002:bool"
+
+
 class _UniqueLoader(yaml.SafeLoader):
+    yaml_implicit_resolvers = {
+        first: [(tag, pattern) for tag, pattern in resolvers if tag != _BOOL_TAG]
+        for first, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
+    }
+
     def construct_mapping(self, node, deep=False):
         self.flatten_mapping(node)
         result = {}
@@ -32,6 +40,11 @@ class _UniqueLoader(yaml.SafeLoader):
                 raise ProvisioningError("YAML mapping keys must be unique strings")
             result[key] = self.construct_object(value_node, deep=deep)
         return result
+
+
+_UniqueLoader.add_implicit_resolver(
+    _BOOL_TAG, re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"), "tTfF",
+)
 
 
 def read_yaml(path: Path):

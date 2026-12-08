@@ -6,7 +6,7 @@ import requests
 
 from provisioning.__main__ import main
 from provisioning.engine import MemoryClient, RestClient, apply, plan
-from provisioning.model import ProvisioningError, compile_domain, read_yaml
+from provisioning.model import ProvisioningError, compile_domain, load_domain, read_yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 IA = ROOT / "domains/ia.yaml"
@@ -100,6 +100,23 @@ def test_duplicate_yaml_keys_are_rejected(tmp_path):
     spec.write_text("domain: first\ndomain: second\n", encoding="utf-8")
     with pytest.raises(ProvisioningError, match="must be unique"):
         read_yaml(spec)
+
+
+@pytest.mark.parametrize(("literal", "versioning"), [("true", True), ("false", False)])
+def test_yaml_boolean_aliases_are_plain_domain_names_and_refs(tmp_path, literal, versioning):
+    spec = tmp_path / "yes.yaml"
+    source = (IA.read_text(encoding="utf-8").replace("  ia:", "  yes:")
+              .replace("artifacts", "no").replace("batch", "on").replace("runner", "off")
+              .replace("versioning: true", f"versioning: {literal}"))
+    spec.write_text(source, encoding="utf-8")
+    resources = load_domain(spec, "stage")
+    assert resources[0].id == "stage-yes"
+    store = next(item for item in resources if item.kind == "object_store")
+    assert store.payload["versioning"] is versioning
+    job = resources[-1].payload
+    assert job["object_store_id"] == "aidp-stage-yes-no"
+    assert job["resource_pool_id"] == "stage-yes-on"
+    assert job["role_id"] == "aidp-stage-yes-off"
 
 
 @pytest.mark.parametrize("command", ["validate", "plan", "apply"])
